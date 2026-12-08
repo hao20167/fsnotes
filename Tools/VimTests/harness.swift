@@ -5,7 +5,7 @@ let engine = VimEngine(view: tv)
 // Private pasteboard: never touch the user's clipboard
 let testPasteboard = NSPasteboard(name: NSPasteboard.Name("fsnotes-vimtest-\(getpid())"))
 engine.pasteboard = testPasteboard
-func load(_ s: String, _ cursor: Int = 0) { tv.string = s; engine.mode = .normal; engine.reset(); tv.setSelectedRange(NSRange(location: cursor, length: 0)); tv.undoMgr.removeAllActions(); tv.flashed = [] }
+func load(_ s: String, _ cursor: Int = 0) { tv.string = s; engine.noteDidChange(); engine.mode = .normal; engine.reset(); tv.setSelectedRange(NSRange(location: cursor, length: 0)); tv.undoMgr.removeAllActions(); tv.flashed = [] }
 func keys(_ s: String) {
   var i = s.startIndex
   while i < s.endIndex {

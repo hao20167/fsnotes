@@ -185,6 +185,8 @@ final class VimEngine {
     var pasteboard: NSPasteboard = .general
     private var yankChangeCount = -1
     private var desiredColumn: Int?
+    private var desiredX: CGFloat?                // goal x of display-line `j`/`k`
+    private var logicalLineMotion = false         // `gj`/`gk`: move by real line
     private var visualAnchor = 0
     private var cursor = 0
 
@@ -200,8 +202,56 @@ final class VimEngine {
     // The manager the group was opened on: switching notes swaps the view's manager
     private weak var commandUndoManager: UndoManager?
 
+    // Every version of the note in the order it existed, including versions dropped from the
+    // redo stack by typing after an undo: `g-` / `g+` walk through them like vim's undo tree.
+    private var history = [NSAttributedString]()
+    private var historyIndex = -1
+    private var undoObservers = [NSObjectProtocol]()
+    private var travelling = false
+
+    /// Called before and after every change, undo and redo: keeps one copy per distinct version.
+    private func recordHistory() {
+        guard !travelling, let storage = view?.textStorage else { return }
+        if history.indices.contains(historyIndex), history[historyIndex].string == storage.string { return }
+        history.append(NSAttributedString(attributedString: storage))
+        if history.count > 200 { history.removeFirst(history.count - 200) }
+        historyIndex = history.count - 1
+    }
+
+    private func timeTravel(_ steps: Int) {
+        guard let view = view, let storage = view.textStorage else { return }
+        recordHistory()
+        let target = max(0, min(history.count - 1, historyIndex + steps))
+        guard history.indices.contains(target), target != historyIndex else { return }
+        let snapshot = history[target]
+
+        // Replace only what differs so scrolling and attachments elsewhere stay put
+        let old = storage.string as NSString, new = snapshot.string as NSString
+        var prefix = 0
+        let maxPrefix = min(old.length, new.length)
+        while prefix < maxPrefix, old.character(at: prefix) == new.character(at: prefix) { prefix += 1 }
+        if prefix > 0, prefix < old.length { prefix = old.rangeOfComposedCharacterSequence(at: prefix).location }
+        if prefix > 0, prefix < new.length { prefix = min(prefix, new.rangeOfComposedCharacterSequence(at: prefix).location) }
+        var suffix = 0
+        while suffix < old.length - prefix, suffix < new.length - prefix,
+              old.character(at: old.length - 1 - suffix) == new.character(at: new.length - 1 - suffix) { suffix += 1 }
+        while suffix > 0, old.length - suffix < old.length,
+              old.rangeOfComposedCharacterSequence(at: old.length - suffix).location != old.length - suffix { suffix -= 1 }
+
+        let oldRange = NSRange(location: prefix, length: old.length - suffix - prefix)
+        let newRange = NSRange(location: prefix, length: new.length - suffix - prefix)
+        travelling = true
+        replace(oldRange, with: snapshot.attributedSubstring(from: newRange))
+        endCommandUndo()
+        travelling = false
+        historyIndex = target
+        mode = .normal
+        setCursor(prefix)
+    }
+
     private func beginCommandUndo() {
         guard !commandUndoOpen, let um = view?.undoManager, um.groupingLevel == 0 else { return }
+        recordHistory()
         view?.breakUndoCoalescing()
         um.groupsByEvent = false
         um.beginUndoGrouping()
@@ -218,6 +268,7 @@ final class VimEngine {
         guard let um = um else { return }
         if um.groupingLevel > 0 { um.endUndoGrouping() }
         um.groupsByEvent = true
+        recordHistory()
     }
 
     /// Edit ▸ Undo/Redo (shortcut or menu) during insert: NSUndoManager refuses to undo while
@@ -232,11 +283,14 @@ final class VimEngine {
     /// The editor switched to another note: nothing pending may leak into it.
     func noteDidChange() {
         endCommandUndo()
+        history = []
+        historyIndex = -1
         reopenInsertGroup = false
         reset()
         recordingChange = false
         insertStart = nil
         desiredColumn = nil
+        desiredX = nil
         if mode != .normal { mode = .normal }
     }
 
@@ -256,10 +310,19 @@ final class VimEngine {
             guard let self = self, let view = self.view, view.window?.firstResponder === view else { return }
             self.prepareForMenuUndo()
         }
+        // Undo/redo from anywhere (u, Ctrl-R, Cmd+Z, the menu): remember both versions for g-/g+
+        for name in [NSNotification.Name.NSUndoManagerWillUndoChange, .NSUndoManagerDidUndoChange,
+                     .NSUndoManagerWillRedoChange, .NSUndoManagerDidRedoChange] {
+            undoObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+                guard let self = self, let um = self.view?.undoManager, (note.object as AnyObject?) === um else { return }
+                self.recordHistory()
+            })
+        }
     }
 
     deinit {
         if let menuObserver = menuObserver { NotificationCenter.default.removeObserver(menuObserver) }
+        undoObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
     // MARK: Entry
@@ -431,7 +494,7 @@ final class VimEngine {
             loc = min(loc, lastCharPos(loc))
         }
         cursor = loc
-        if !keepColumn { desiredColumn = nil }
+        if !keepColumn { desiredColumn = nil; desiredX = nil }
 
         switch mode {
         case .visual:
@@ -453,7 +516,7 @@ final class VimEngine {
         if mode == .visual || mode == .visualLine { return }
         let location = min(sel.location, length)
         // Moved by mouse/arrow keys/editing: forget the column remembered by j/k
-        if location != cursor { desiredColumn = nil }
+        if location != cursor { desiredColumn = nil; desiredX = nil }
         cursor = location
     }
 
@@ -735,6 +798,15 @@ final class VimEngine {
                 runMotion(Motion(target: firstNonBlank(target), kind: .linewise))
             } else if c == "J" {
                 command("gJ")
+            } else if c == "j" || c == "k" {
+                logicalLineMotion = true
+                let m = motion(for: c)
+                logicalLineMotion = false
+                if let m = m { runMotion(m) } else { reset() }
+            } else if c == "-" || c == "+" {
+                let n = effectiveCount
+                timeTravel(c == "-" ? -n : n)
+                reset()
             } else {
                 reset()
             }
@@ -786,8 +858,17 @@ final class VimEngine {
             let limit = pendingOperator != nil ? lineEnd(cursor) : lastCharPos(cursor)
             for _ in 0..<n where t < limit { t = next(t) }
             return Motion(target: min(t, limit), kind: .exclusive)
+        case "j" where pendingOperator == nil && mode != .visualLine && !logicalLineMotion,
+             "k" where pendingOperator == nil && mode != .visualLine && !logicalLineMotion:
+            // Like the arrow keys in insert mode: a wrapped line counts as several lines
+            if let t = displayLineTarget(down: c == "j", count: n) {
+                desiredColumn = nil
+                return Motion(target: t, kind: .exclusive, keepColumn: true)
+            }
+            return Motion(target: cursor, kind: .exclusive, keepColumn: true)
         case "j", "k", "\r", "+", "-":
             let down = c == "j" || c == "\r" || c == "+"
+            desiredX = nil
             let idx = lineIndex(cursor)
             let targetIdx = max(0, min(lineCount() - 1, idx + (down ? n : -n)))
             let start = startOfLine(index: targetIdx)
@@ -890,6 +971,59 @@ final class VimEngine {
         setCursor(motion.target, keepColumn: motion.keepColumn)
         count = ""
         keyLog = []
+    }
+
+    /// Position `count` display lines (line fragments) below/above the cursor, keeping the
+    /// caret's x like NSTextView's up/down arrows. Nil when there is no layout.
+    private func displayLineTarget(down: Bool, count n: Int) -> Int? {
+        guard let view = view, let lm = view.layoutManager, let tc = view.textContainer, length > 0 else { return nil }
+        let idx = lineIndex(cursor)
+        let from = startOfLine(index: max(0, idx - n)), to = NSMaxRange(lineRange(startOfLine(index: min(lineCount() - 1, idx + n))))
+        lm.ensureLayout(forCharacterRange: NSRange(location: from, length: to - from))
+        let glyphCount = lm.numberOfGlyphs
+        guard glyphCount > 0 else { return nil }
+
+        // The empty last line after a final newline has no glyph: it is the extra line fragment
+        let hasExtraLine = lm.extraLineFragmentTextContainer != nil
+        var onExtra = cursor >= length && hasExtraLine
+        var range = NSRange()
+        var rect: NSRect
+        var x: CGFloat
+        if onExtra {
+            rect = lm.extraLineFragmentRect
+            _ = lm.lineFragmentRect(forGlyphAt: glyphCount - 1, effectiveRange: &range)
+            x = rect.minX
+        } else {
+            let glyph = lm.glyphIndexForCharacter(at: min(cursor, length - 1))
+            rect = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &range)
+            x = rect.minX + lm.location(forGlyphAt: glyph).x
+        }
+        if let goal = desiredX { x = goal }
+        desiredX = x
+
+        for _ in 0..<n {
+            if down {
+                guard !onExtra else { break }
+                let nextGlyph = NSMaxRange(range)
+                if nextGlyph >= glyphCount {
+                    if hasExtraLine { onExtra = true }
+                    break
+                }
+                rect = lm.lineFragmentRect(forGlyphAt: nextGlyph, effectiveRange: &range)
+            } else if onExtra {
+                onExtra = false
+                rect = lm.lineFragmentRect(forGlyphAt: glyphCount - 1, effectiveRange: &range)
+            } else {
+                guard range.location > 0 else { break }
+                rect = lm.lineFragmentRect(forGlyphAt: range.location - 1, effectiveRange: &range)
+            }
+        }
+        if onExtra { return length }
+
+        var fraction: CGFloat = 0
+        var glyph = lm.glyphIndex(for: NSPoint(x: x, y: rect.midY), in: tc, fractionOfDistanceThroughGlyph: &fraction)
+        glyph = max(range.location, min(glyph, NSMaxRange(range) - 1))
+        return lm.characterIndexForGlyph(at: glyph)
     }
 
     private func wordForward(_ from: Int, bigWord: Bool, stopAtLineEnd: Bool) -> Int {

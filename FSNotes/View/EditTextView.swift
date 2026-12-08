@@ -1207,6 +1207,14 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
            event.charactersIgnoringModifiers?.lowercased() == "z" {
             vim.prepareForMenuUndo()
         }
+        // Vim mode: Cmd+Y redoes (like Cmd+Shift+Z) instead of Strikethrough
+        if UserDefaultsManagement.vimMode, window?.firstResponder === self,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers?.lowercased() == "y" {
+            vim.prepareForMenuUndo()
+            if undoManager?.canRedo == true { undoManager?.redo() }
+            return true
+        }
         return super.performKeyEquivalent(with: event)
     }
 

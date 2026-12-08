@@ -15,10 +15,12 @@ This fork is based on FSNotes 7.6.4. Notes stay plain files on disk: only the in
   - The History shortcut moves to `Ctrl+Cmd+H`.
 - **Basic Vim mode** (View → Vim Mode).
   - Normal, Insert, Visual and Visual Line modes with a block caret and a mode indicator.
+  - `j` / `k` move by display line, so a long wrapped line is walked line by line like the arrow keys in insert mode; `gj` / `gk` move by real line.
   - Motions (`h j k l w b e 0 ^ $ gg G { } f t ; ,`), operators (`d c y > <` with counts and text objects such as `iw`, `i"`, `i(`), `x s r ~ J p P o O`, `.` repeat.
   - Search with `/` and `?` (regex, case-insensitive unless the pattern has capitals), then `n` / `N`; `*` / `#` search the word under the caret.
   - `y` briefly highlights what was copied and also copies it to the system clipboard; `p` / `P` paste text copied in other apps.
-  - `u` / `Ctrl-R` undo and redo one whole command (an insert session counts as one step); `Cmd+Z` works in every mode.
+  - `u` / `Ctrl-R` undo and redo one whole command (an insert session counts as one step); `Cmd+Z` undoes and `Cmd+Y` or `Cmd+Shift+Z` redoes in every mode (in Vim mode `Cmd+Y` is redo, not Strikethrough).
+  - `g-` / `g+` step back and forward through every earlier version of the note, including what an undo followed by new typing would otherwise lose.
   - With Vim mode on, `Esc` belongs to Vim; use `Cmd+Shift+B` to hide the explorer.
 - **Inline preview of LaTeX math and Markdown tables** (when "Hide Markdown syntax" is on).
   - `$…$`, `\(…\)` and `$$…$$` render with [SwiftMath](https://github.com/mgriebling/SwiftMath); tables render as a grid.
