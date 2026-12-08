@@ -690,8 +690,16 @@ public class NotesTextProcessor {
                 concealLinkSyntax(result)
             } else {
                 attributedString.addAttribute(.font, value: codeFont, range: range)
+                // Keep font substitution off the ASCII link typing path (#1855).
+                let markdown = attributedString.mutableString.substring(with: range)
+                if markdown.utf8.count > range.length {
+                    #if os(OSX)
+                    attributedString.fixFontAttribute(in: range)
+                    #else
+                    attributedString.fixAttributes(in: range)
+                    #endif
+                }
             }
-            //attributedString.fixAttributes(in: range)
             
             var destinationLink : String?
             
@@ -705,20 +713,13 @@ public class NotesTextProcessor {
                     destinationLink = substring
                     attributedString.addAttribute(.link, value: substring, range: linkRange)
                     
-                    let fullURL = attributedString.mutableString.substring(with: innerRange)
-                    if let angleStart = fullURL.range(of: "<")?.lowerBound,
-                       let angleEnd = fullURL.range(of: ">", options: .backwards)?.upperBound {
-                        let startOffset = fullURL.distance(from: fullURL.startIndex, to: angleStart)
-                        let endOffset = fullURL.distance(from: fullURL.startIndex, to: angleEnd)
-                        
-                        let openAngleRange = NSRange(location: innerRange.location + startOffset, length: 1)
-                        attributedString.addAttribute(.foregroundColor, value: NotesTextProcessor.syntaxColor, range: openAngleRange)
-                        hideSyntaxIfNecessary(range: openAngleRange)
-                        
-                        let closeAngleRange = NSRange(location: innerRange.location + endOffset - 1, length: 1)
-                        attributedString.addAttribute(.foregroundColor, value: NotesTextProcessor.syntaxColor, range: closeAngleRange)
-                        hideSyntaxIfNecessary(range: closeAngleRange)
-                    }
+                    let openAngleRange = NSRange(location: linkRange.location - 1, length: 1)
+                    attributedString.addAttribute(.foregroundColor, value: NotesTextProcessor.syntaxColor, range: openAngleRange)
+                    hideSyntaxIfNecessary(range: openAngleRange)
+
+                    let closeAngleRange = NSRange(location: NSMaxRange(linkRange), length: 1)
+                    attributedString.addAttribute(.foregroundColor, value: NotesTextProcessor.syntaxColor, range: closeAngleRange)
+                    hideSyntaxIfNecessary(range: closeAngleRange)
                 } else if let linkRange = result?.range(at: 4), linkRange.length > 0 {
                     let substring = attributedString.mutableString.substring(with: linkRange)
                     guard substring.count > 0 else { return }

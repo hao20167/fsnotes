@@ -1,6 +1,6 @@
 ## Changes in this fork
 
-This fork is based on FSNotes 7.6.0. Notes stay plain files on disk: only the interface changes, folders and notes work exactly as before.
+This fork is based on FSNotes 7.6.4. Notes stay plain files on disk: only the interface changes, folders and notes work exactly as before.
 
 - **Tree explorer.** An Obsidian-style folder/note tree replaces the two-column sidebar and notes list (Notes, Inbox, Todo, Untagged and tags are no longer shown).
   - Two levels only: top-level folders and their notes. New folders are always created at the top level; subfolders that already exist on disk are left untouched but not shown.

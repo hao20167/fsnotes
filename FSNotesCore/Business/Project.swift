@@ -215,13 +215,7 @@ public class Project: NSObject {
     public func saveCache() {
         guard isReadyForCacheSaving, let cacheURL = getCacheURL() else { return }
 
-        var notes = storage.noteList.filter({ $0.project == self })
-
-        for note in notes {
-            if note.isEncrypted() {
-                _ = note.lock()
-            }
-        }
+        var notes = storage.noteList.filter { $0.project == self && !$0.isUnlocked() }
         
         // Deduplicate
         let deduplicatedNotes = notes.reduce(into: [String: Note]()) { result, object in
@@ -238,7 +232,7 @@ public class Project: NSObject {
 
         do {
             let data = try jsonEncoder.encode(meta)
-            try data.write(to: cacheURL)
+            try data.write(to: cacheURL, options: .atomic)
 
             print("Cache saved for: \(self.label)")
         } catch {
@@ -332,9 +326,7 @@ public class Project: NSObject {
         
         storage.loadPins(notes: notes)
 
-        for note in notes {
-            storage.add(note)
-        }
+        storage.add(notes)
 
         loadNotesPreview()
         _ = loadWebAPI()
@@ -571,6 +563,11 @@ public class Project: NSObject {
         let memoryNotes = Storage.shared().noteList.filter({ $0.project == self })
         let fileSystemNotes = fetchNotes()
 
+        // Looked up by URL: searching the other list for each note took about n² URL
+        // comparisons for a folder of n notes (minutes for tens of thousands of notes)
+        let memoryByURL = Dictionary(memoryNotes.map({ ($0.url, $0) }), uniquingKeysWith: { first, _ in first })
+        let fileSystemByURL = Dictionary(fileSystemNotes.map({ ($0.url, $0) }), uniquingKeysWith: { first, _ in first })
+
         let cachedNotes = Set(memoryNotes.map({ $0.url }))
         let currentNotes = Set(fileSystemNotes.map({ $0.url }))
 
@@ -578,22 +575,23 @@ public class Project: NSObject {
         let added = currentNotes.subtracting(cachedNotes)
 
         for removeURL in removed {
-            if let note = memoryNotes.first(where: { $0.url == removeURL }) {
+            if let note = memoryByURL[removeURL] {
                 foundRemoved.append(note)
                 storage.removeBy(note: note)
             }
         }
 
         for addURL in added {
-            if let note = fileSystemNotes.first(where: { $0.url == addURL }) {
+            if let note = fileSystemByURL[addURL] {
                 note.load()
                 foundAdded.append(note)
-                storage.add(note)
             }
         }
 
+        storage.add(foundAdded)
+
         for memoryNote in memoryNotes {
-            if let note = fileSystemNotes.first(where: { $0.url == memoryNote.url }) {
+            if let note = fileSystemByURL[memoryNote.url] {
                 if memoryNote.modifiedLocalAt != note.modifiedLocalAt {
                     memoryNote.forceLoad()
                     foundChanged.append(memoryNote)
@@ -667,10 +665,10 @@ public class Project: NSObject {
         return storage.noteList.filter({ $0.project.url.path == self.url.path })
     }
     
-    public func countNotes(contains image: URL) -> Int {
+    public func countNotes(contains image: URL, excluding excludedNote: Note? = nil) -> Int {
         let notes = getNotes()
         var qty = 0
-        for note in notes {
+        for note in notes where note !== excludedNote {
             if let images = note.imageUrl {
                 if images.contains(where: { $0.path == image.path }) {
                     qty += 1
@@ -868,7 +866,9 @@ public class Project: NSObject {
                 || item.path.contains(".revisions")
                 || item.path.contains("/.")
                 || item == UserDefaultsManagement.trashURL {
-                fileEnumerator.skipDescendants()
+                if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                    fileEnumerator.skipDescendants()
+                }
                 continue
             }
             urls.append(item)

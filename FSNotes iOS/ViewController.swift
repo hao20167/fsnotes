@@ -107,20 +107,22 @@ class ViewController: UIViewController, UISearchBarDelegate, UIGestureRecognizer
             configureNavMenu(for: sidebarItem)
         }
 
+        configureSearchController()
+
         if searchFocus {
             disableSearchFocus()
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: {
                 if let text = self.searchString {
                     self.navigationItem.searchController?.searchBar.text = text
+                    self.buildSearchQuery()
+                    self.reloadNotesTable()
                 }
                 self.navigationItem.searchController?.searchBar.becomeFirstResponder()
             })
         }
 
         super.viewDidAppear(animated)
-
-        configureSearchController()
     }
 
     override func viewDidLoad() {
@@ -838,7 +840,9 @@ class ViewController: UIViewController, UISearchBarDelegate, UIGestureRecognizer
 
     private func toggleSearchView() {
         loadSearchController()
-        sidebarTableView.deselectAll()
+        if storage.searchQuery.type != .Inbox || UserDefaultsManagement.sidebarVisibilityNotes {
+            sidebarTableView.deselectAll()
+        }
         reloadNotesTable()
     }
 
@@ -928,6 +932,11 @@ class ViewController: UIViewController, UISearchBarDelegate, UIGestureRecognizer
             }
 
             DispatchQueue.main.async {
+                guard !operation.isCancelled else {
+                    completion?()
+                    return
+                }
+
                 self.setNavTitle(qty: String(notes.count))
 
                 if DispatchTime.now() < self.accessTime {
@@ -998,6 +1007,7 @@ class ViewController: UIViewController, UISearchBarDelegate, UIGestureRecognizer
         guard let navigationController else { return }
 
         let showInbox = {
+            self.disableSearchFocus()
             navigationController.popToRootViewController(animated: false)
             self.navigationItem.searchController?.isActive = false
             self.navigationItem.searchController?.searchBar.text = ""
@@ -1136,6 +1146,10 @@ class ViewController: UIViewController, UISearchBarDelegate, UIGestureRecognizer
 
         let evc = UIApplication.getEVC()
         editorViewController = evc
+
+        if let query = getSearchBar()?.text, !query.isEmpty {
+            enableSearchFocus(string: query)
+        }
         
         navigationController?.pushViewController(evc, animated: true)
     }
@@ -1693,6 +1707,12 @@ class ViewController: UIViewController, UISearchBarDelegate, UIGestureRecognizer
         }
 
         let filter = getSearchBar()?.text ?? ""
+
+        if type == .Inbox, !UserDefaultsManagement.sidebarVisibilityNotes,
+           !filter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            type = .All
+            projects.removeAll()
+        }
 
         searchQuery.projects = projects
         searchQuery.tags = tags

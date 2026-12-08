@@ -965,7 +965,7 @@ class SidebarOutlineView: NSOutlineView,
             SandboxBookmark().removeBy(item.url)
         }
 
-        vc.sidebarOutlineView.removeRows(projects: projects)
+        vc.sidebarOutlineView.removeRows(projects: projects, animatedNotes: false)
         vc.sidebarOutlineView.selectRowIndexes([0], byExtendingSelection: false)
         vc.updateTable()
     }
@@ -1390,7 +1390,7 @@ class SidebarOutlineView: NSOutlineView,
         }
     }
     
-    public func removeRows(projects: [Project]) {
+    public func removeRows(projects: [Project], animatedNotes: Bool = true) {
         
         // Append and remove childs too if exist
         var projects = projects
@@ -1409,7 +1409,7 @@ class SidebarOutlineView: NSOutlineView,
             
             // Remove notes from NoteTableView
             let notes = project.getNotes()
-            viewDelegate?.notesTableView.removeRows(notes: notes)
+            viewDelegate?.notesTableView.removeRows(notes: notes, animated: animatedNotes)
             
             // Remove projects from SidebarOutlineView
             remove(project: project)
@@ -1819,17 +1819,19 @@ class SidebarOutlineView: NSOutlineView,
     }
 
     public func removeTags(_ tags: [String]) {
-        guard !isTreeMode else { return }
-        var removeTags = [String]()
+        guard !isTreeMode, !tags.isEmpty else { return }
 
-        for tag in tags {
-            if isAllowTagRemoving(tag) {
-                removeTags.append(tag)
+        // A tag remains in the sidebar while it or any of its child tags is in use.
+        var retainedTags = Set<String>()
+        for tag in getAllTags() {
+            retainedTags.insert(tag)
+            for separator in tag.indices where tag[separator] == "/" {
+                retainedTags.insert(String(tag[..<separator]))
             }
         }
 
         beginUpdates()
-        for tag in removeTags {
+        for tag in tags where retainedTags.insert(tag).inserted {
             remove(tagName: tag)
         }
         endUpdates()
@@ -1867,24 +1869,25 @@ class SidebarOutlineView: NSOutlineView,
     }
 
     public func getAllTags() -> [String] {
-        var tags: Set<String> = []
-        var projects: [Project]? = getSidebarProjects()
+        var projects = getSidebarProjects()
         let selectedItem = item(atRow: selectedRow) as? SidebarItem
+        
+        let selectedInbox = getSidebarItems()?.contains(where: { $0.type == .Inbox }) == true
+        let firstItem = sidebarItems?.first as? SidebarItem
+        let defaultsToInbox = selectedItem == nil && projects == nil && firstItem?.type == .Inbox
 
-
-        if selectedItem?.type == .All || projects == nil {
-            projects = storage.getProjects().filter({ !$0.isTrash && $0.settings.showInCommon })
+        if selectedInbox || defaultsToInbox {
+            projects = storage.getProjects().filter { $0.isDefault }
+        } else if selectedItem?.type == .All || projects == nil {
+            projects = storage.getProjects().filter { !$0.isTrash && $0.settings.showInCommon }
         }
 
-        if let projects = projects {
-            for project in projects {
-                let projectTags = project.getAllTags()
-                for tag in projectTags {
-                    if !tags.contains(tag) {
-                        tags.insert(tag)
-                    }
-                }
-            }
+        guard let projects, !projects.isEmpty else { return [] }
+
+        let projectURLs = Set(projects.map(\.url))
+        var tags = Set<String>()
+        for note in storage.noteList where projectURLs.contains(note.project.url) {
+            tags.formUnion(note.tags)
         }
 
         return Array(tags)
