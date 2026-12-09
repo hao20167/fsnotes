@@ -25,6 +25,11 @@ public extension NSAttributedString.Key {
         return NSAttributedString.Key(rawValue: "es.fsnot.attachment.title")
     }
 
+    // Display width in points set by the user, saved as `![title|width](path)`
+    static var attachmentWidth: NSAttributedString.Key {
+        return NSAttributedString.Key(rawValue: "es.fsnot.attachment.width")
+    }
+
     static var todo: NSAttributedString.Key {
         return NSAttributedString.Key(rawValue: "es.fsnot.todo")
     }

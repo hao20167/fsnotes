@@ -16,7 +16,7 @@ import UIKit
 
 extension NSMutableAttributedString {
 
-    convenience init(url: URL, title: String = "", path: String) {
+    convenience init(url: URL, title: String = "", path: String, width: Int? = nil) {
         let attachment = NSTextAttachment()
         let attributedAttachment = NSMutableAttributedString(attachment: attachment)
 
@@ -26,6 +26,9 @@ extension NSMutableAttributedString {
         attributedAttachment.addAttribute(.attachmentUrl, value: url, range: range)
         attributedAttachment.addAttribute(.attachmentPath, value: path, range: range)
         attributedAttachment.addAttribute(.attachmentTitle, value: title, range: range)
+        if let width = width {
+            attributedAttachment.addAttribute(.attachmentWidth, value: width, range: range)
+        }
 
         self.init(attributedString: attributedAttachment)
     }
@@ -38,7 +41,10 @@ extension NSMutableAttributedString {
             guard let meta = getMeta(at: range.location) else { return }
 
             let path = meta.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? meta.path
-            let title = meta.title.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? meta.title
+            var title = meta.title.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? meta.title
+            if let width = attribute(.attachmentWidth, at: range.location, effectiveRange: nil) as? Int {
+                title += "|\(width)"
+            }
 
             let replacement = "![\(title)](\(path))"
             result.removeAttribute(.attachment, range: range)
@@ -61,9 +67,10 @@ extension NSMutableAttributedString {
             var range = result.range
             range.location -= offset
 
-            let title = result.optionalRange(at: 2).flatMap {
+            let alt = result.optionalRange(at: 2).flatMap {
                 self.mutableString.substring(with: NSRange(location: $0.location - offset, length: $0.length))
             } ?? ""
+            let (title, width) = NSMutableAttributedString.splitImageWidth(alt)
 
             let path = result.optionalRange(at: 3).flatMap {
                 self.mutableString.substring(with: NSRange(location: $0.location - offset, length: $0.length))
@@ -84,13 +91,22 @@ extension NSMutableAttributedString {
                 attachments.append(fileURL)
             }
 
-            let attributedAttachment = NSMutableAttributedString(url: fileURL, title: title, path: cleanPath)
+            let attributedAttachment = NSMutableAttributedString(url: fileURL, title: title, path: cleanPath, width: width)
             self.replaceCharacters(in: range, with: attributedAttachment)
             offset += range.length - 1
         }
 
         note.imageUrl = images
         note.attachments = attachments
+    }
+
+    /// Splits Obsidian-style `title|300` image alt text into the title and the width in points
+    public static func splitImageWidth(_ alt: String) -> (title: String, width: Int?) {
+        guard let bar = alt.lastIndex(of: "|") else { return (alt, nil) }
+        let digits = alt[alt.index(after: bar)...]
+        guard !digits.isEmpty, digits.count <= 5, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let width = Int(digits), width > 0 else { return (alt, nil) }
+        return (String(alt[..<bar]), width)
     }
 
     public func unloadTasks() -> NSMutableAttributedString {

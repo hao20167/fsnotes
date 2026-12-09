@@ -143,7 +143,7 @@ class TextStorageProcessor: NSObject, NSTextStorageDelegate {
             }
 
             // 2. load
-            let maxWidth = getImageMaxWidth()
+            let maxWidth = imageMaxWidth(textStorage: textStorage, at: range.location)
             loadImage(attachment: attachment, url: url, range: range, textStorage: textStorage, maxWidth: maxWidth)
         }
     }
@@ -197,6 +197,31 @@ class TextStorageProcessor: NSObject, NSTextStorageDelegate {
                 manager.invalidateLayout(forCharacterRange: safe, actualCharacterRange: nil)
             }
         }
+    }
+
+    /// Reloads one image, e.g. after its width was changed
+    public func reloadImage(at location: Int, textStorage: NSTextStorage) {
+        var range = NSRange()
+        guard location < textStorage.length,
+              let attachment = textStorage.attribute(.attachment, at: location, effectiveRange: &range) as? NSTextAttachment,
+              let meta = textStorage.getMeta(at: location) else { return }
+
+        loadImage(attachment: attachment, url: meta.url, range: range, textStorage: textStorage, maxWidth: imageMaxWidth(textStorage: textStorage, at: location))
+    }
+
+    /// The width set for this image (`![title|300](path)`), else the default from Preferences
+    public func imageMaxWidth(textStorage: NSTextStorage, at location: Int) -> CGFloat {
+        guard let width = textStorage.attribute(.attachmentWidth, at: location, effectiveRange: nil) as? Int else {
+            return getImageMaxWidth()
+        }
+
+        var maxWidth = CGFloat(width)
+        #if os(OSX)
+        if let container = editor?.textContainer {
+            maxWidth = min(maxWidth, container.size.width - container.lineFragmentPadding * 2)
+        }
+        #endif
+        return maxWidth
     }
 
     private func getImageMaxWidth() -> CGFloat {

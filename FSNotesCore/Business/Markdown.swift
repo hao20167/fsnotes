@@ -155,7 +155,17 @@ func renderMarkdownHTML(markdown: String, sourcePositions: Bool = false) -> Stri
     cmark_parser_feed(parser, markdown, markdown.utf8.count)
     guard let node = cmark_parser_finish(parser) else { return nil }
     let options = CMARK_OPT_HARDBREAKS | CMARK_OPT_UNSAFE | (sourcePositions ? CMARK_OPT_SOURCEPOS : 0)
-    return shield.restore(String(cString: cmark_render_html(node, options, nil)))
+    let html = shield.restore(String(cString: cmark_render_html(node, options, nil)))
+    return applyImageWidths(html)
+}
+
+private let imageWidthRegex = try! NSRegularExpression(pattern: "(<img [^>]*?)alt=\"([^\"]*?)\\|(\\d{1,5})\"")
+
+/// `![title|300](path)` sets the image width, as in Obsidian
+func applyImageWidths(_ html: String) -> String {
+    guard html.contains("|") else { return html }
+    let range = NSRange(html.startIndex..., in: html)
+    return imageWidthRegex.stringByReplacingMatches(in: html, range: range, withTemplate: "$1alt=\"$2\" style=\"width: $3px; max-width: 100%;\"")
 }
 
 func generateAlphabeticalString(length: Int) -> String {

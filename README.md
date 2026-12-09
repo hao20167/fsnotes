@@ -31,6 +31,9 @@ This fork is based on FSNotes 7.6.4. Notes stay plain files on disk: only the in
   - `$$…$$` inside a sentence stays in the sentence like in the editor; alone on its line it is centered.
   - Extensions such as `\color`, `\cancel`, `\boldsymbol` and `\ce` are bundled; a formula that still fails is shown in red while all others render.
   - Focus stays in the preview (typing no longer jumps to the hidden search field); list numbers and wide formulas no longer get cut off.
+- **Resizable images** (pasted, dropped or linked).
+  - Drag an image's left or right edge in the editor (the cursor turns into ↔), or right-click it → Image Size (25–100% of the text width, Custom Width…, Default Size). `Cmd+Z` undoes a resize.
+  - The width is saved Obsidian-style as `![title|300](image.png)` and is used by the preview (`Cmd+/`) too; images without it keep the width from Settings.
 - Builds with Xcode 16.2 (newer macOS 26 APIs are compiled only with Xcode 26).
 
 ### Install (replaces FSNotes)

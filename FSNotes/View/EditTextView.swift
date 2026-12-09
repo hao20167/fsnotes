@@ -424,6 +424,10 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
             self.isEditable = true
         }
 
+        if resizeImageWithMouse(event) {
+            return
+        }
+
         let range = selectedRange
         if handleTodo(event) {
             self.window?.makeFirstResponder(self)
@@ -598,6 +602,11 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
             x: point.x - textContainerInset.width,
             y: point.y - textContainerInset.height
         )
+
+        if imageResizeHit(at: point) != nil {
+            NSCursor.resizeLeftRight.set()
+            return
+        }
 
         guard let container = self.textContainer,
               let manager = self.layoutManager,
@@ -1964,6 +1973,11 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
             menu?.removeItem(removeLink)
         }
 
+        if let menu = menu, let imageSize = imageSizeMenuItem(for: event) {
+            menu.insertItem(imageSize, at: 0)
+            menu.insertItem(NSMenuItem.separator(), at: 1)
+        }
+
         return menu
     }
 
@@ -2049,6 +2063,7 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
         typingAttributes.removeValue(forKey: .attachmentUrl)
         typingAttributes.removeValue(forKey: .attachmentTitle)
         typingAttributes.removeValue(forKey: .attachmentPath)
+        typingAttributes.removeValue(forKey: .attachmentWidth)
         typingAttributes.removeValue(forKey: .attachmentSave)
         typingAttributes.removeValue(forKey: .todo)
         typingAttributes.removeValue(forKey: .tag)
@@ -2058,5 +2073,187 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
         }
         
         typingAttributes[.font] = UserDefaultsManagement.noteFont
+    }
+}
+
+// MARK: - Image size
+
+extension EditTextView {
+    private static let imageResizeMargin: CGFloat = 6
+    private static let imageMinWidth: CGFloat = 32
+
+    /// Where the image at `index` is drawn, in view coordinates (centred in its attachment cell)
+    func imageFrame(at index: Int) -> NSRect? {
+        guard let manager = layoutManager, let container = textContainer, let storage = textStorage,
+              index >= 0, index < storage.length,
+              let attachment = storage.attribute(.attachment, at: index, effectiveRange: nil) as? NSTextAttachment,
+              let image = (attachment.attachmentCell as? NSTextAttachmentCell)?.image,
+              storage.getMeta(at: index)?.url.isMedia == true else { return nil }
+
+        let glyphRange = manager.glyphRange(forCharacterRange: NSRange(location: index, length: 1), actualCharacterRange: nil)
+        var cell = manager.boundingRect(forGlyphRange: glyphRange, in: container)
+        cell.origin.x += textContainerOrigin.x
+        cell.origin.y += textContainerOrigin.y
+
+        return NSRect(x: cell.midX - image.size.width / 2, y: cell.minY,
+                      width: image.size.width, height: min(cell.height, image.size.height))
+    }
+
+    /// The image whose left or right edge is under `point` (view coordinates)
+    func imageResizeHit(at point: NSPoint) -> (index: Int, frame: NSRect)? {
+        guard isEditable, let manager = layoutManager, let container = textContainer, let storage = textStorage,
+              editorViewController?.vcEditor?.isPreviewEnabled() != true else { return nil }
+
+        let local = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let glyph = manager.glyphIndex(for: local, in: container)
+        guard glyph < manager.numberOfGlyphs else { return nil }
+
+        let index = manager.characterIndexForGlyph(at: glyph)
+        guard index < storage.length, let frame = imageFrame(at: index),
+              point.y >= frame.minY, point.y <= frame.maxY else { return nil }
+
+        let margin = EditTextView.imageResizeMargin
+        guard abs(point.x - frame.maxX) <= margin || abs(point.x - frame.minX) <= margin else { return nil }
+        return (index, frame)
+    }
+
+    /// Drag an image's left or right edge to resize it. Returns false when the click is not on an edge.
+    func resizeImageWithMouse(_ event: NSEvent) -> Bool {
+        guard event.clickCount == 1, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
+              let window = window, let storage = textStorage, let manager = layoutManager, let container = textContainer,
+              let hit = imageResizeHit(at: convert(event.locationInWindow, from: nil)),
+              let attachment = storage.attribute(.attachment, at: hit.index, effectiveRange: nil) as? NSTextAttachment,
+              let image = (attachment.attachmentCell as? NSTextAttachmentCell)?.image,
+              image.size.width > 0 else { return false }
+
+        window.makeFirstResponder(self)
+
+        let original = image.size
+        let ratio = original.height / original.width
+        let centerX = hit.frame.midX
+        let maxWidth = container.size.width - container.lineFragmentPadding * 2
+        let range = NSRange(location: hit.index, length: 1)
+        var width = original.width
+        var moved = false
+
+        let mask: NSEvent.EventTypeMask = [.leftMouseDragged, .leftMouseUp]
+        while let next = window.nextEvent(matching: mask, until: .distantFuture, inMode: .eventTracking, dequeue: true) {
+            if next.type == .leftMouseUp { break }
+            moved = true
+            NSCursor.resizeLeftRight.set()
+
+            // The image stays centred, so its edge follows the mouse when both sides grow
+            let x = convert(next.locationInWindow, from: nil).x
+            width = min(maxWidth, max(EditTextView.imageMinWidth, abs(x - centerX) * 2)).rounded()
+            image.size = NSSize(width: width, height: (width * ratio).rounded())
+            attachment.bounds = NSRect(origin: .zero, size: image.size)
+            manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+            needsDisplay = true
+        }
+
+        if moved, width != original.width {
+            setImageWidth(Int(width), at: hit.index)
+        }
+        return true
+    }
+
+    /// Sets (or with nil resets) the width saved as `![title|width](path)`; undoable
+    func setImageWidth(_ width: Int?, at index: Int) {
+        guard let storage = textStorage, index >= 0, index < storage.length,
+              storage.attribute(.attachment, at: index, effectiveRange: nil) != nil else { return }
+
+        let range = NSRange(location: index, length: 1)
+        let old = storage.attribute(.attachmentWidth, at: index, effectiveRange: nil) as? Int
+
+        if UserDefaultsManagement.vimMode { vim.prepareForMenuUndo() }
+        breakUndoCoalescing()
+        undoManager?.registerUndo(withTarget: self) { $0.setImageWidth(old, at: index) }
+        undoManager?.setActionName(NSLocalizedString("Image Size", comment: ""))
+
+        if let width = width {
+            storage.addAttribute(.attachmentWidth, value: width, range: range)
+        } else {
+            storage.removeAttribute(.attachmentWidth, range: range)
+        }
+
+        textStorageProcessor?.reloadImage(at: index, textStorage: storage)
+
+        if let note = note {
+            note.save(content: NSMutableAttributedString(attributedString: attributedString()))
+        }
+    }
+
+    /// "Image Size" submenu for the image under the mouse
+    func imageSizeMenuItem(for event: NSEvent) -> NSMenuItem? {
+        guard isEditable, let manager = layoutManager, let container = textContainer, let storage = textStorage else { return nil }
+
+        let point = convert(event.locationInWindow, from: nil)
+        let local = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let glyph = manager.glyphIndex(for: local, in: container)
+        guard glyph < manager.numberOfGlyphs else { return nil }
+
+        let index = manager.characterIndexForGlyph(at: glyph)
+        guard let frame = imageFrame(at: index), frame.insetBy(dx: -4, dy: -4).contains(point) else { return nil }
+
+        let current = storage.attribute(.attachmentWidth, at: index, effectiveRange: nil) as? Int
+        let textWidth = container.size.width - container.lineFragmentPadding * 2
+        let submenu = NSMenu()
+
+        for percent in [25, 50, 75, 100] {
+            let width = Int((textWidth * CGFloat(percent) / 100).rounded())
+            let title = String(format: NSLocalizedString("%d%% of Text Width", comment: "Image size"), percent)
+            let item = NSMenuItem(title: title, action: #selector(imageSizeMenuAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = [index, width]
+            submenu.addItem(item)
+        }
+
+        let custom = NSMenuItem(title: NSLocalizedString("Custom Width…", comment: "Image size"), action: #selector(imageSizeCustomAction(_:)), keyEquivalent: "")
+        custom.target = self
+        custom.representedObject = index
+        submenu.addItem(custom)
+
+        submenu.addItem(NSMenuItem.separator())
+
+        let reset = NSMenuItem(title: NSLocalizedString("Default Size", comment: "Image size"), action: #selector(imageSizeMenuAction(_:)), keyEquivalent: "")
+        reset.target = self
+        reset.representedObject = [index, 0]
+        reset.state = current == nil ? .on : .off
+        submenu.addItem(reset)
+
+        let item = NSMenuItem(title: NSLocalizedString("Image Size", comment: ""), action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        return item
+    }
+
+    @objc private func imageSizeMenuAction(_ sender: NSMenuItem) {
+        guard let values = sender.representedObject as? [Int], values.count == 2 else { return }
+        setImageWidth(values[1] > 0 ? values[1] : nil, at: values[0])
+    }
+
+    @objc private func imageSizeCustomAction(_ sender: NSMenuItem) {
+        guard let index = sender.representedObject as? Int,
+              let vc = editorViewController, let window = vc.view.window,
+              let frame = imageFrame(at: index) else { return }
+
+        let alert = NSAlert()
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 120, height: 22))
+        field.stringValue = String(Int(frame.width))
+        alert.messageText = NSLocalizedString("Image width in points:", comment: "Image size")
+        alert.accessoryView = field
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: ""))
+        vc.alert = alert
+        alert.beginSheetModal(for: window) { response in
+            vc.alert = nil
+            guard response == .alertFirstButtonReturn,
+                  let width = Int(field.stringValue.trimmingCharacters(in: .whitespaces)), width > 0 else { return }
+            self.setImageWidth(min(width, 99999), at: index)
+        }
+
+        DispatchQueue.main.async {
+            field.becomeFirstResponder()
+        }
     }
 }

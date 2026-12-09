@@ -148,21 +148,21 @@ class NoteAttachment {
 // MARK: - Static Utility Methods (Platform-Independent)
 
 extension NoteAttachment {
-    public static func getCacheUrl(from url: URL, prefix: String = Constants.previewPrefix) -> URL? {
+    public static func getCacheUrl(from url: URL, prefix: String = Constants.previewPrefix, variant: String = "") -> URL? {
         var temporary = URL(fileURLWithPath: NSTemporaryDirectory())
         temporary.appendPathComponent(prefix)
 
-        let filename = url.absoluteString.md5 + "." + url.pathExtension
+        let filename = (url.absoluteString + variant).md5 + "." + url.pathExtension
         return temporary.appendingPathComponent(filename)
     }
 
-    public static func savePreviewImage(url: URL, image: PlatformImage, prefix: String = Constants.previewPrefix) {
+    public static func savePreviewImage(url: URL, image: PlatformImage, prefix: String = Constants.previewPrefix, variant: String = "") {
         var temporary = URL(fileURLWithPath: NSTemporaryDirectory())
         temporary.appendPathComponent(prefix)
 
         createDirectoryIfNeeded(at: temporary)
 
-        guard let cacheUrl = getCacheUrl(from: url, prefix: prefix),
+        guard let cacheUrl = getCacheUrl(from: url, prefix: prefix, variant: variant),
               let data = image.jpgData else {
             return
         }
@@ -227,7 +227,9 @@ extension NoteAttachment {
         url: URL,
         size: CGSize
     ) -> PlatformImage? {
-        let cacheURL = getCacheUrl(from: url, prefix: Constants.thumbnailPrefix)
+        // Keyed by width too: one image can be shown at several sizes
+        let variant = "@\(Int(size.width.rounded()))"
+        let cacheURL = getCacheUrl(from: url, prefix: Constants.thumbnailPrefix, variant: variant)
 
         if let cacheURL = cacheURL,
            FileManager.default.fileExists(atPath: cacheURL.path) {
@@ -246,7 +248,7 @@ extension NoteAttachment {
             return original
         }
 
-        savePreviewImage(url: url, image: resized, prefix: Constants.thumbnailPrefix)
+        savePreviewImage(url: url, image: resized, prefix: Constants.thumbnailPrefix, variant: variant)
         return resized
     }
 
