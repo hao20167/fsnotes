@@ -137,6 +137,8 @@ public class NotesTextProcessor {
     }
 
     public static func concealSyntax(in text: NSMutableAttributedString, range: NSRange) {
+        ConcealedSyntaxState.of(text)?.pending.append(range)
+
         // Do not briefly hide the paragraph being edited and then reveal it
         // in a selection notification: TextKit may already be laying out the edit.
         var activeParagraph: NSRange?
@@ -167,6 +169,55 @@ public class NotesTextProcessor {
         }
     }
     
+    /// The parts of a text where the next refresh has to look: what was edited or highlighted since
+    /// the last one, and the syntax shown around the caret. Everything else is hidden already, so a
+    /// key pressed in a long note does not go through all of it.
+    private final class ConcealedSyntaxState: NSObject {
+        static var key: UInt8 = 0
+        var pending = [NSRange]()
+        var length = 0
+        var hides = true
+
+        static func of(_ text: NSAttributedString) -> ConcealedSyntaxState? {
+            return objc_getAssociatedObject(text, &key) as? ConcealedSyntaxState
+        }
+    }
+
+    /// Has to be told about every change of characters, before the new text is highlighted.
+    static func concealedSyntaxDidEdit(_ textStorage: NSTextStorage, range: NSRange, changeInLength delta: Int) {
+        guard let state = ConcealedSyntaxState.of(textStorage) else { return }
+        let oldEnd = NSMaxRange(range) - delta
+        state.pending = state.pending.map { old in
+            if NSMaxRange(old) <= range.location { return old }
+            if old.location >= oldEnd { return NSRange(location: old.location + delta, length: old.length) }
+            let start = min(old.location, range.location)
+            return NSRange(location: start, length: max(NSMaxRange(old), oldEnd) + delta - start)
+        }
+        state.pending.append((textStorage.string as NSString).paragraphRange(for: range))
+        state.length += delta
+    }
+
+    /// Sorted ranges that do not touch each other and do not cut a run of hidden syntax.
+    private static func wholeSyntaxRuns(_ ranges: [NSRange], in text: NSAttributedString) -> [NSRange] {
+        let full = NSRange(location: 0, length: text.length)
+        var result = [NSRange]()
+        for range in ranges.map({ NSIntersectionRange($0, full) }).filter({ $0.length > 0 }).sorted(by: { $0.location < $1.location }) {
+            var whole = range
+            for index in [range.location, NSMaxRange(range) - 1] {
+                var run = NSRange()
+                if text.attribute(concealedSyntaxFont, at: index, longestEffectiveRange: &run, in: full) != nil {
+                    whole = NSUnionRange(whole, run)
+                }
+            }
+            if let last = result.last, whole.location <= NSMaxRange(last) {
+                result[result.count - 1] = NSUnionRange(last, whole)
+            } else {
+                result.append(whole)
+            }
+        }
+        return result
+    }
+
     static func refreshConcealedSyntax(in textStorage: NSTextStorage, selection: NSRange,
                                        codeBlockRanges: [NSRange], isFocused: Bool) -> Bool {
         guard NSMaxRange(selection) <= textStorage.length else { return false }
@@ -177,15 +228,21 @@ public class NotesTextProcessor {
             }
             return NSIntersectionRange(selection, block).length > 0
         }
+        let hides = UserDefaultsManagement.hideMarkdownSyntax
+        let active = [activeParagraph] + activeCodeBlocks
+        var ranges = [NSRange(location: 0, length: textStorage.length)]
+        if let state = ConcealedSyntaxState.of(textStorage), state.length == textStorage.length, state.hides == hides {
+            ranges = wholeSyntaxRuns(state.pending + active, in: textStorage)
+        }
+
         var changedRange: NSRange?
-        textStorage.beginEditing()
-        textStorage.enumerateAttribute(NotesTextProcessor.concealedSyntaxFont, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
+        let refresh = { (value: Any?, range: NSRange, _: UnsafeMutablePointer<ObjCBool>) in
             guard let font = value as? PlatformFont else { return }
             let isCodeFence = textStorage.attribute(NotesTextProcessor.collapsedCodeFence, at: range.location, effectiveRange: nil) != nil
             let isActive = isCodeFence
                 ? activeCodeBlocks.contains { NSIntersectionRange($0, range).length > 0 }
                 : NSIntersectionRange(activeParagraph, range).length > 0
-            let reveal = !UserDefaultsManagement.hideMarkdownSyntax || (isFocused && isActive)
+            let reveal = !hides || (isFocused && isActive)
             var markerChanged = false
             if isCodeFence,
                textStorage.attribute(NotesTextProcessor.collapsedCodeFence, at: range.location, effectiveRange: nil) as? Bool != !reveal {
@@ -207,7 +264,18 @@ public class NotesTextProcessor {
                 changedRange = changedRange.map { NSUnionRange($0, paragraph) } ?? paragraph
             }
         }
+        textStorage.beginEditing()
+        for range in ranges {
+            textStorage.enumerateAttribute(NotesTextProcessor.concealedSyntaxFont, in: range, using: refresh)
+        }
         textStorage.endEditing()
+
+        let state = ConcealedSyntaxState.of(textStorage) ?? ConcealedSyntaxState()
+        state.pending = hides && isFocused ? wholeSyntaxRuns(active, in: textStorage) : []
+        state.length = textStorage.length
+        state.hides = hides
+        objc_setAssociatedObject(textStorage, &ConcealedSyntaxState.key, state, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+
         if let range = changedRange {
             for manager in textStorage.layoutManagers {
                 manager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)

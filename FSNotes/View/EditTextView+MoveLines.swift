@@ -1188,8 +1188,12 @@ final class VimEngine {
     /// caret's x like NSTextView's up/down arrows. Nil when there is no layout.
     private func displayLineTarget(down: Bool, count n: Int) -> Int? {
         guard let view = view, let lm = view.layoutManager, let tc = view.textContainer, length > 0 else { return nil }
-        let idx = lineIndex(cursor)
-        let from = startOfLine(index: max(0, idx - n)), to = NSMaxRange(lineRange(startOfLine(index: min(lineCount() - 1, idx + n))))
+        var from = lineStart(cursor), to = NSMaxRange(lineRange(cursor)), lines = n
+        while lines > 0, from > 0 || to < length {
+            if from > 0 { from = lineStart(from - 1) }
+            if to < length { to = NSMaxRange(lineRange(to)) }
+            lines -= 1
+        }
         lm.ensureLayout(forCharacterRange: NSRange(location: from, length: to - from))
         let glyphCount = lm.numberOfGlyphs
         guard glyphCount > 0 else { return nil }

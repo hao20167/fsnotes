@@ -508,13 +508,14 @@ enum MathPreview {
     /// Inline code spans (`code`, ``code``): their content is never math
     /// Matched per line, like the editor's code span highlighting, so a stray backtick
     /// cannot swallow the following lines.
-    static func inlineCodeRanges(in string: NSString) -> [NSRange] {
-        guard string.range(of: "`").location != NSNotFound else { return [] }
+    static func inlineCodeRanges(in string: NSString, range: NSRange? = nil) -> [NSRange] {
+        let full = range ?? NSRange(location: 0, length: string.length)
+        guard string.range(of: "`", options: [], range: full).location != NSNotFound else { return [] }
         guard let regex = NotesTextProcessor.codeSpanRegex.regularExpression else { return [] }
         let source = string as String
         var result = [NSRange]()
-        var location = 0
-        while location < string.length {
+        var location = full.location
+        while location < NSMaxRange(full) {
             let line = string.lineRange(for: NSRange(location: location, length: 0))
             if string.range(of: "`", options: [], range: line).location != NSNotFound {
                 result += regex.matches(in: source, options: [], range: line).map { $0.range }
@@ -524,9 +525,9 @@ enum MathPreview {
         return result
     }
 
-    static func matches(in string: NSString, excluding excluded: [NSRange]) -> [Match] {
+    static func matches(in string: NSString, range: NSRange? = nil, excluding excluded: [NSRange]) -> [Match] {
         var result = [Match]()
-        let full = NSRange(location: 0, length: string.length)
+        let full = range ?? NSRange(location: 0, length: string.length)
         var taken = excluded
 
         for (regex, block) in [(blockRegex, true), (bracketRegex, false), (inlineRegex, false)] {
@@ -547,26 +548,82 @@ enum MathPreview {
     }
 
     // Last parse, reused while only the selection moves
-    private static var parsedSource: String?
-    private static var parsedCodeBlocks = [NSRange]()
-    private static var parsedTables = [MarkdownTablePreview.Table]()
-    private static var parsedMatches = [Match]()
+    struct Parsed {
+        var text = [unichar]()
+        var codeBlocks = [NSRange]()
+        var blocks = [NSRange]()    // everything between two $$, also where it is not a formula
+        var tables = [MarkdownTablePreview.Table]()
+        var matches = [Match]()
+    }
+    private static var parsed = Parsed()
 
     private static func parse(_ string: NSString, codeBlocks: [NSRange]) -> ([MarkdownTablePreview.Table], [Match]) {
-        let source = string as String
-        if let last = parsedSource, last == source, parsedCodeBlocks == codeBlocks {
-            return (parsedTables, parsedMatches)
+        let text = [unichar](unsafeUninitializedCapacity: string.length) { buffer, count in
+            if let start = buffer.baseAddress { string.getCharacters(start, range: NSRange(location: 0, length: string.length)) }
+            count = string.length
         }
+        if text != parsed.text || codeBlocks != parsed.codeBlocks {
+            parsed = update(parsed, to: text, string: string, codeBlocks: codeBlocks) ?? parseAll(string, text: text, codeBlocks: codeBlocks)
+        }
+        return (parsed.tables, parsed.matches)
+    }
 
+    static func parseAll(_ string: NSString, text: [unichar], codeBlocks: [NSRange]) -> Parsed {
         let tables = MarkdownTablePreview.tables(in: string, excluding: codeBlocks)
         let excluded = codeBlocks + tables.map { $0.range } + inlineCodeRanges(in: string)
-        let found = matches(in: string, excluding: excluded)
+        let blocks = blockRegex.matches(in: string as String, options: [], range: NSRange(location: 0, length: string.length)).map { $0.range }
+        return Parsed(text: text, codeBlocks: codeBlocks, blocks: blocks, tables: tables, matches: matches(in: string, excluding: excluded))
+    }
 
-        parsedSource = source
-        parsedCodeBlocks = codeBlocks
-        parsedTables = tables
-        parsedMatches = found
-        return (tables, found)
+    /// Reads only the edited lines again: parsing a long note takes longer than a key press should.
+    /// Returns nil when the edit may change something outside of these lines ($$, tables, code blocks).
+    static func update(_ old: Parsed, to text: [unichar], string: NSString, codeBlocks: [NSRange]) -> Parsed? {
+        let newline = unichar(0x0A), dollar = unichar(0x24), pipe = unichar(0x7C)
+        guard !old.text.isEmpty, !text.isEmpty else { return nil }
+
+        let shorter = min(old.text.count, text.count)
+        var prefix = 0, suffix = 0
+        while prefix < shorter, old.text[prefix] == text[prefix] { prefix += 1 }
+        while suffix < shorter - prefix, old.text[old.text.count - 1 - suffix] == text[text.count - 1 - suffix] { suffix += 1 }
+
+        var start = prefix, end = text.count - suffix
+        while start > 0, text[start - 1] != newline { start -= 1 }
+        while end < text.count, text[end] != newline { end += 1 }
+        end = min(end + 1, text.count)
+
+        let delta = text.count - old.text.count
+        let lines = NSRange(location: start, length: end - start)
+        let oldLines = NSRange(location: start, length: end - delta - start)
+
+        for (characters, range) in [(old.text, oldLines), (text, lines)] {
+            for i in range.location..<NSMaxRange(range) where characters[i] == pipe ||
+                (characters[i] == dollar && i + 1 < characters.count && characters[i + 1] == dollar) { return nil }
+        }
+        // Could be the second line of a table
+        var i = start - 2
+        while i >= 0, text[i] != newline { if text[i] == pipe { return nil }; i -= 1 }
+
+        func moved(_ range: NSRange) -> NSRange? {
+            if NSMaxRange(range) <= oldLines.location { return range }
+            if range.location >= NSMaxRange(oldLines) { return NSRange(location: range.location + delta, length: range.length) }
+            return nil
+        }
+
+        var result = Parsed(text: text, codeBlocks: old.codeBlocks.compactMap(moved), blocks: old.blocks.compactMap(moved))
+        // A block that was edited is missing here: what it covers may be read differently now
+        guard result.codeBlocks.count == old.codeBlocks.count, result.codeBlocks == codeBlocks,
+              result.blocks.count == old.blocks.count else { return nil }
+
+        for table in old.tables {
+            guard let range = moved(table.range) else { return nil }
+            result.tables.append(MarkdownTablePreview.Table(range: range, header: table.header, alignments: table.alignments,
+                                                            rows: table.rows, source: table.source))
+        }
+        result.matches = old.matches.compactMap { match in
+            moved(match.range).map { Match(range: $0, latex: match.latex, isBlock: match.isBlock) }
+        }
+        result.matches += matches(in: string, range: lines, excluding: inlineCodeRanges(in: string, range: lines))
+        return result
     }
 
     static func render(latex: String, isBlock: Bool, fontSize: CGFloat, appearance: NSAppearance) -> MathRender? {
@@ -632,8 +689,9 @@ enum MathPreview {
             var previews = [(range: NSRange, make: () -> MathRender?)]()
 
             let (tables, found) = parse(string, codeBlocks: codeBlocks)
+            let font = UserDefaultsManagement.noteFont
             for table in tables {
-                previews.append((table.range, { MarkdownTablePreview.render(table: table, appearance: appearance) }))
+                previews.append((table.range, { MarkdownTablePreview.render(table: table, font: font, appearance: appearance) }))
             }
 
             for match in found {
@@ -988,8 +1046,7 @@ enum MarkdownTablePreview {
         return s
     }
 
-    static func render(table: Table, appearance: NSAppearance) -> MathRender? {
-        let font = UserDefaultsManagement.noteFont
+    static func render(table: Table, font: NSFont, appearance: NSAppearance) -> MathRender? {
         let key = "TABLE|\(font.fontName)|\(font.pointSize)|\(appearance.name.rawValue)|\(table.source)" as NSString
         if let cached = cache.object(forKey: key) { return cached }
 

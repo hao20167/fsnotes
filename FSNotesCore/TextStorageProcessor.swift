@@ -26,6 +26,7 @@ class TextStorageProcessor: NSObject, NSTextStorageDelegate {
         changeInLength delta: Int) {
 
         guard editedMask != .editedAttributes else { return }
+        NotesTextProcessor.concealedSyntaxDidEdit(textStorage, range: editedRange, changeInLength: delta)
         process(textStorage: textStorage, range: editedRange, changeInLength: delta)
     }
 #else
@@ -36,6 +37,7 @@ class TextStorageProcessor: NSObject, NSTextStorageDelegate {
         changeInLength delta: Int) {
 
         guard editedMask != .editedAttributes else { return }
+        NotesTextProcessor.concealedSyntaxDidEdit(textStorage, range: editedRange, changeInLength: delta)
         process(textStorage: textStorage, range: editedRange, changeInLength: delta)
             
         if editedMask.contains(.editedCharacters), delta < 0 {
