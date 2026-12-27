@@ -173,6 +173,9 @@ static BOOL isIsolated(void) {
 static id fakeGeneral(id s, SEL c) { return clipboard; }
 static id fakeKeyWindow(id s, SEL c) { return W.attachedSheet ?: W; }
 static void stayInBackground(id s, SEL c, BOOL f) {}
+static void crashed(id s, SEL c, NSException *e) {
+  out(@"FAIL the app crashed: %@ — %@\n%@", e.name, e.reason, [e.callStackSymbols componentsJoinedByString:@"\n"]); _exit(4);
+}
 
 static void run(void) {
   for (NSWindow *w in NSApp.windows) { NSView *e = find(w.contentView, @"FSNotes.EditTextView"); if (e) { W = w; E = (id)e; O = (id)find(w.contentView, @"FSNotes.SidebarOutlineView"); break; } }
@@ -191,6 +194,8 @@ static void run(void) {
   if ([group isEqual:@"encryption"]) testEncryption();
   if ([group isEqual:@"preview"]) testPreview();
   if ([group isEqual:@"windows"]) testWindows();
+  if ([group isEqual:@"speed"]) testSpeed();
+  if ([group isEqual:@"display"]) testDisplay();
   out(@"DONE %d", failures); _exit(failures ? 1 : 0);
 }
 
@@ -201,6 +206,9 @@ __attribute__((constructor)) static void start(void) {
   clipboard = [NSPasteboard pasteboardWithUniqueName];
   method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(generalPasteboard)), (IMP)fakeGeneral);
   method_setImplementation(class_getInstanceMethod(NSApplication.class, @selector(activateIgnoringOtherApps:)), (IMP)stayInBackground);
+  Method crash = class_getInstanceMethod(NSApplication.class, NSSelectorFromString(@"_crashOnException:"));
+  if (crash) method_setImplementation(crash, (IMP)crashed);
+  method_setImplementation(class_getInstanceMethod(NSApplication.class, @selector(reportException:)), (IMP)crashed);
   [NSTimer scheduledTimerWithTimeInterval:0.03 repeats:YES block:^(NSTimer *t) { for (NSWindow *w in NSApp.windows) if (w.alphaValue > 0) w.alphaValue = 0; }];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 55 * NSEC_PER_SEC), dispatch_get_global_queue(0, 0), ^{ out(@"FAIL timeout"); _exit(2); });
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopDefaultMode, ^{ run(); }); });

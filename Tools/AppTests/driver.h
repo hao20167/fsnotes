@@ -15,6 +15,7 @@ void ok(NSString *name, BOOL passed, NSString *detail);
 void spin(double seconds);      // lets the app run
 
 // Notes (by title or file name in notes/Lorem)
+NSInteger rowOf(NSString *title);
 void openNote(NSString *title);
 NSString *disk(NSString *title);
 void writeDisk(NSString *title, NSString *text);
@@ -54,3 +55,5 @@ void testQuit(void);
 void testEncryption(void);
 void testPreview(void);
 void testWindows(void);
+void testSpeed(void);
+void testDisplay(void);
