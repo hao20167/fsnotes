@@ -196,6 +196,18 @@ class NotesTableView: NSTableView,
         return noteList
     }
     
+    /// Sorts the rows and the list together. Several notes may have to move at once: if rows and
+    /// list differ, the selected row is another note than the open one.
+    public func reorder(to resorted: [Note]) {
+        beginUpdates()
+        for (index, note) in resorted.enumerated() where noteList.indices.contains(index) && noteList[index] !== note {
+            guard let from = noteList[index...].firstIndex(where: { $0 === note }) else { break }
+            noteList.insert(noteList.remove(at: from), at: index)
+            moveRow(at: from, to: index)
+        }
+        endUpdates()
+    }
+
     public func setNoteList(notes: [Note]) {
        noteList = notes
     }

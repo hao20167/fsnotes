@@ -2139,9 +2139,9 @@ class ViewController: EditorViewController,
         let resorted = storage.sortNotes(noteList: notes)
         guard let dstIndex = resorted.firstIndex(of: note) else { return }
 
+        notesTableView.reorder(to: resorted)
+
         if srcIndex != dstIndex {
-            notesTableView.moveRow(at: srcIndex, to: dstIndex)
-            notesTableView.setNoteList(notes: resorted)
             notesTableView.scrollRowToVisible(dstIndex)
         }
     }
@@ -2151,15 +2151,10 @@ class ViewController: EditorViewController,
             return
         }
 
-        var state = notesTableView.getNoteList()
-        var updatedNotes = [(Int, Note)]()
-        
         for selectedNote in selectedNotes {
             guard let atRow = notesTableView.getIndex(for: selectedNote),
                   let rowView = notesTableView.rowView(atRow: atRow, makeIfNecessary: false) as? NoteRowView,
                   let cell = rowView.view(atColumn: 0) as? NoteCellView else { continue }
-            
-            updatedNotes.append((atRow, selectedNote))
             
             if toggle {
                 selectedNote.togglePin()
@@ -2170,30 +2165,7 @@ class ViewController: EditorViewController,
 
         let resorted = storage.sortNotes(noteList: notesTableView.getNoteList())
 
-        notesTableView.beginUpdates()
-        let nowPinned = updatedNotes.filter { _, note in note.isPinned }
-        for (row, note) in nowPinned {
-            guard let newRow = resorted.firstIndex(where: { $0 === note }) else { continue }
-            notesTableView.moveRow(at: row, to: newRow)
-            let toMove = state.remove(at: row)
-            state.insert(toMove, at: newRow)
-        }
-
-        let nowUnpinned = updatedNotes
-            .filter({ (_, note) -> Bool in !note.isPinned })
-            .compactMap({ (_, note) -> (Int, Note)? in
-                guard let curRow = state.firstIndex(where: { $0 === note }) else { return nil }
-                return (curRow, note)
-            })
-        for (row, note) in nowUnpinned.reversed() {
-            guard let newRow = resorted.firstIndex(where: { $0 === note }) else { continue }
-            notesTableView.moveRow(at: row, to: newRow)
-            let toMove = state.remove(at: row)
-            state.insert(toMove, at: newRow)
-        }
-
-        notesTableView.setNoteList(notes: resorted)
-        notesTableView.endUpdates()
+        notesTableView.reorder(to: resorted)
         
         //notesTableView.reloadData()
         //notesTableView.selectRowIndexes(newIndexes, byExtendingSelection: false)
