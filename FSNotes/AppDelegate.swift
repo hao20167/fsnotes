@@ -85,7 +85,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.keyEquivalentModifierMask = [.command, .shift]
         item.identifier = AppDelegate.privateModeMenuIdentifier
         item.target = self
-        item.image = NSImage(systemSymbolName: "eye.slash", accessibilityDescription: nil)
         item.state = UserDefaultsManagement.privateMode ? .on : .off
 
         // Put it right after "Toggle Preview"
@@ -110,7 +109,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let vimItem = NSMenuItem(title: NSLocalizedString("Vim Mode", comment: ""), action: #selector(toggleVimMode(_:)), keyEquivalent: "")
         vimItem.target = self
-        vimItem.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil)
         vimItem.state = UserDefaultsManagement.vimMode ? .on : .off
         viewMenu.insertItem(vimItem, at: index + 2)
     }
