@@ -30,6 +30,34 @@ void testWindows(void) {
   ok(@"renamed once, no copy left", files.count == 1, files.description);
   ok(@"renamed with everything typed", files.count && [disk([files.firstObject stringByDeletingPathExtension]) isEqual:text], files.description);
 
+  // Several notes edited without a pause: the list is sorted again once for all of them
+  NSArray *names = @[@"Alpha", @"Table", @"Windows", @"Beta"]; NSMutableDictionary *texts = [NSMutableDictionary new];
+  for (int round = 0; round < 3; round++) {
+    for (NSUInteger i = 0; i < names.count; i++) { NSString *n = names[(i * (round + 1) + round) % names.count]; openNote(n); keys(@"3ggIq <esc>"); texts[n] = noteText(); }
+    spin(1.8);
+    NSMutableArray *wrong = [NSMutableArray new];
+    for (NSString *n in names) { openNote(n); if (![noteText() isEqual:texts[n]]) [wrong addObject:n]; }
+    ok([NSString stringWithFormat:@"edited one after the other (%d): every note opens", round + 1], !wrong.count, wrong.description);
+  }
+  // Pinning several notes moves several rows as well
+  for (NSString *step in @[@"pinned", @"unpinned"]) {
+    NSMutableIndexSet *rows = [NSMutableIndexSet new];
+    for (NSInteger r = 0; r < O.numberOfRows; r++) {
+      NSTableCellView *c = [O viewAtColumn:0 row:r makeIfNecessary:YES];
+      if ([c isKindOfClass:NSTableCellView.class] && [@[@"Alpha", @"Windows", @"Beta"] containsObject:c.textField.stringValue]) [rows addIndex:r];
+    }
+    [O selectRowIndexes:rows byExtendingSelection:NO]; spin(0.2);
+    [(id)W.contentViewController performSelector:@selector(pinMenu:) withObject:nil]; spin(0.5);
+    NSMutableArray *wrong = [NSMutableArray new];
+    for (NSString *n in names) { openNote(n); if (![noteText() isEqual:texts[n]]) [wrong addObject:n]; }
+    ok([NSString stringWithFormat:@"%lu notes %@ together: every note opens", rows.count, step], rows.count == 3 && !wrong.count, wrong.description);
+  }
+
+  openNote(@"Windows"); keys(@"3ggIq <esc>"); openNote(@"Alpha"); keys(@"3ggIq <esc>"); openNote(@"Table"); keys(@"3ggIq <esc>"); spin(1.8);
+  [W makeFirstResponder:O]; [(id)find(W.contentView, @"FSNotes.NotesTableView") performSelector:@selector(delete:) withObject:nil]; spin(1.5);
+  ok(@"Delete takes the open note, not another one", !disk(@"Table") && disk(@"Alpha") && disk(@"Windows") && disk(@"Beta"),
+    [[NSFileManager.defaultManager contentsOfDirectoryAtPath:[DIR stringByAppendingString:@"/notes/Lorem"] error:nil] componentsJoinedByString:@", "]);
+
   // Deleting right after typing leaves nothing behind
   openNote(@"Beta"); keys(@"3ggIone <esc>"); spin(0.1); keys(@"3ggItwo <esc>"); text = noteText();
   [W makeFirstResponder:O]; [(id)find(W.contentView, @"FSNotes.NotesTableView") performSelector:@selector(delete:) withObject:nil]; spin(3);

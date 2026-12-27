@@ -40,6 +40,7 @@ This fork is based on FSNotes 7.6.5. Notes stay plain files on disk: only the in
 - **Nothing typed gets lost.** Fixes for cases where FSNotes dropped or damaged text:
   - quitting, locking, encrypting, renaming or deleting a note within a second after typing;
   - typing in another note, or coming back to the first one, within that second;
+  - editing or pinning several notes in a row mixed up the list of notes: a click opened nothing, and Delete took another note than the open one;
   - undo in a note that was changed meanwhile by iCloud, git or another app: it cut the new text up and saved it.
 - Builds with Xcode 16.2 (newer macOS 26 APIs are compiled only with Xcode 26). `Tools/VimTests/run.sh` tests the Vim engine, `Tools/AppTests/run.sh <FSNotes.app>` drives a copy of the real app with its own notes and settings, `Tools/release.sh` does everything a release needs.
 

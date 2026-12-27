@@ -72,7 +72,7 @@ else
   FLAGS=(); [[ -n $PACKAGES ]] && cp -cR $PACKAGES $WORK/SourcePackages && FLAGS=(-clonedSourcePackagesDirPath $WORK/SourcePackages -disableAutomaticPackageResolution)
   zsh Tools/VimTests/run.sh > $WORK/vim.txt 2>&1 & VIM=$!
   xcodebuild -workspace FSNotes.xcworkspace -scheme FSNotes -configuration Release -derivedDataPath $WORK/build $FLAGS \
-    ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO MARKETING_VERSION=${VERSION%%-*} PRODUCT_BUNDLE_IDENTIFIER=$ID \
+    ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO MARKETING_VERSION=${VERSION%%-*} PRODUCT_BUNDLE_IDENTIFIER=$ID \
     CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS= PROVISIONING_PROFILE_SPECIFIER= \
     build > $WORK/build.txt 2>&1 || { grep -E "error:" $WORK/build.txt | sort -u; fail "build" }
   wait $VIM || true; tail -1 $WORK/vim.txt; [[ $(tail -1 $WORK/vim.txt) == "ALL PASSED" ]] || { grep -v "^OK" $WORK/vim.txt; fail "Vim tests" }
@@ -117,10 +117,12 @@ if [[ -n $INSTALL ]]; then
     for i in {1..60}; do pgrep -xq FSNotes || break; sleep 0.5; done
     pgrep -xq FSNotes && fail "FSNotes is still open (a dialog?): quit it and run again with --zip --install"
   fi
-  ditto $APP /Applications/.FSNotes-new.app
-  [[ -d $TARGET ]] && mv $TARGET $WORK/old.app
-  mv /Applications/.FSNotes-new.app $TARGET
-  check_signature $TARGET; echo "$TARGET $(defaults read $TARGET/Contents/Info CFBundleShortVersionString)"
+  # The copy is checked before the old app goes away
+  rm -rf /Applications/.FSNotes-new.app; ditto $APP /Applications/.FSNotes-new.app
+  (check_signature /Applications/.FSNotes-new.app) || { rm -rf /Applications/.FSNotes-new.app; fail "copying the app; the old one is still installed" }
+  [[ ! -d $TARGET ]] || mv $TARGET $WORK/old.app
+  mv /Applications/.FSNotes-new.app $TARGET || { [[ ! -d $WORK/old.app ]] || mv $WORK/old.app $TARGET; fail "replacing the app; the old one is still installed" }
+  echo "$TARGET $(defaults read $TARGET/Contents/Info CFBundleShortVersionString)"
   [[ -z $RUNNING ]] || open $TARGET
 fi
 step "Done"
