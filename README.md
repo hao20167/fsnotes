@@ -22,6 +22,8 @@ This fork is based on FSNotes 7.6.5. Notes stay plain files on disk: only the in
   - `u` / `Ctrl-R` undo and redo one whole command (an insert session counts as one step); `Cmd+Z` undoes and `Cmd+Y` or `Cmd+Shift+Z` redoes in every mode (in Vim mode `Cmd+Y` is redo, not Strikethrough).
   - `g-` / `g+` step back and forward through every earlier version of the note, including what an undo followed by new typing would otherwise lose.
   - Text selected with the mouse, `Shift`+arrows or `Cmd+A` is a Visual selection: `y`, `d`, `c`, `p`, `r`, `~`, `u`, `U`… act on it (triple click selects whole lines) and the arrow keys extend it. In Insert mode selections work as usual on macOS.
+  - In Visual mode `Y`, `D`, `C` take the whole lines; `gv` selects the last selection again, even after the text around it changed.
+  - Files with Windows line breaks work too, and keep them.
   - With Vim mode on, `Esc` belongs to Vim; use `Cmd+Shift+B` to hide the explorer.
 - **Inline preview of LaTeX math and Markdown tables** (when "Hide Markdown syntax" is on).
   - `$…$`, `\(…\)` and `$$…$$` render with [SwiftMath](https://github.com/mgriebling/SwiftMath); tables render as a grid.
@@ -33,14 +35,18 @@ This fork is based on FSNotes 7.6.5. Notes stay plain files on disk: only the in
   - Extensions such as `\color`, `\cancel`, `\boldsymbol` and `\ce` are bundled; a formula that still fails is shown in red while all others render.
   - Focus stays in the preview (typing no longer jumps to the hidden search field); list numbers and wide formulas no longer get cut off.
 - **Resizable images** (pasted, dropped or linked).
-  - Drag an image's left or right edge in the editor (the cursor turns into ↔), or right-click it → Image Size (25–100% of the text width, Custom Width…, Default Size). `Cmd+Z` undoes a resize.
+  - Drag an image's left or right edge in the editor (the cursor turns into ↔), or right-click it → Image Size (25–100% of the text width, Custom Width…, Default Size). The width is shown while dragging, `Cmd+Z` undoes a resize.
   - The width is saved Obsidian-style as `![title|300](image.png)` and is used by the preview (`Cmd+/`) too; images without it keep the width from Settings.
-- Builds with Xcode 16.2 (newer macOS 26 APIs are compiled only with Xcode 26).
+- **Nothing typed gets lost.** Fixes for cases where FSNotes dropped or damaged text:
+  - quitting, locking, encrypting, renaming or deleting a note within a second after typing;
+  - typing in another note, or coming back to the first one, within that second;
+  - undo in a note that was changed meanwhile by iCloud, git or another app: it cut the new text up and saved it.
+- Builds with Xcode 16.2 (newer macOS 26 APIs are compiled only with Xcode 26). `Tools/VimTests/run.sh` tests the Vim engine, `Tools/AppTests/run.sh <FSNotes.app>` drives a copy of the real app with its own notes and settings, `Tools/release.sh` does everything a release needs.
 
 ### Install (replaces FSNotes)
 
 1. Download the zip from [Releases](../../releases), quit FSNotes and drag the new `FSNotes.app` into `/Applications`, replacing the old one.
-2. The app is not signed with an Apple Developer ID: on first launch right-click it and choose **Open**, or run `xattr -cr "/Applications/FSNotes.app"`.
+2. The app is not signed with an Apple Developer ID: on first launch right-click it and choose **Open**, or run `xattr -cr "/Applications/FSNotes.app"`. Since 7.6.5-hao20167.2 every release is signed with the same self-signed certificate, so macOS should keep the permissions you gave to the previous one.
 3. On first launch the settings of the original FSNotes are imported once (macOS may ask to let FSNotes access data from other apps: allow it):
    - preferences (fonts, theme, window layout, git intervals…) and the notes folder (iCloud Drive, a custom folder or the local one);
    - git backup repositories and SSH keys, and each folder's git remote.
