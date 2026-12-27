@@ -465,10 +465,6 @@ class NotesTableView: NSTableView,
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         guard let vc = ViewController.shared() else { return }
         
-        if clickedRow > -1 {
-            selectRowIndexes([clickedRow], byExtendingSelection: false)
-        }
-
         if selectedRow < 0 { return }
         menu.autoenablesItems = false
         
@@ -669,7 +665,7 @@ class NotesTableView: NSTableView,
                     vc.removeNotes(notes: restoredNotes, forceRemove: false, rows: nil)
                 }
             }
-            undoManager.setActionName(NSLocalizedString("Delete", comment: ""))
+            undoManager.setActionName(NSLocalizedString("Delete Undo Action", value: NSLocalizedString("Delete", comment: ""), comment: "Name of the deletion operation in the Undo menu"))
         }
     }
     

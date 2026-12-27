@@ -847,9 +847,13 @@ class EditorViewController: NSViewController, NSTextViewDelegate, NSMenuItemVali
     }
     
     @IBAction func openWindow(_ sender: Any) {
-        guard let currentNote = ViewController.shared()?.notesTableView.getSelectedNote() else { return }
-     
-        openInNewWindow(note: currentNote)
+        guard let notes = ViewController.shared()?.notesTableView.getSelectedNotes() else { return }
+
+        let bounds = notes.count > 1 ? NSApp.keyWindow?.screen?.visibleFrame : nil
+        for (index, note) in notes.enumerated() {
+            let cascade = bounds.map { (bounds: $0, index: index, count: notes.count) }
+            openInNewWindow(note: note, cascade: cascade)
+        }
     }
     
     @IBAction func moveMenu(_ sender: Any) {
@@ -935,7 +939,7 @@ class EditorViewController: NSViewController, NSTextViewDelegate, NSMenuItemVali
                 if let ntv = vc.notesTableView {
                     // Register undo (restore)
                     undoManager.registerUndo(withTarget: ntv, selector: #selector(ntv.unDelete), object: urlMapping)
-                    undoManager.setActionName(NSLocalizedString("Delete", comment: ""))
+                    undoManager.setActionName(NSLocalizedString("Delete Undo Action", value: NSLocalizedString("Delete", comment: ""), comment: "Name of the deletion operation in the Undo menu"))
                 }
                 
                 if let rows = rows, let minRow = rows.min(), minRow > -1 {
@@ -1003,7 +1007,8 @@ class EditorViewController: NSViewController, NSTextViewDelegate, NSMenuItemVali
 
     // MARK: Dep methods
     
-    public func openInNewWindow(note: Note, frame: NSRect? = nil, preview: Bool = false) {
+    public func openInNewWindow(note: Note, frame: NSRect? = nil, preview: Bool = false,
+                                cascade: (bounds: NSRect, index: Int, count: Int)? = nil) {
         guard let windowController = NSStoryboard(name: "Main", bundle: nil)
             .instantiateController(withIdentifier: "noteWindowController") as? NSWindowController else { return }
         
@@ -1012,6 +1017,19 @@ class EditorViewController: NSViewController, NSTextViewDelegate, NSMenuItemVali
                 
         let viewController = windowController.contentViewController as! NoteViewController
         viewController.initWindow()
+        if let cascade, let window = windowController.window {
+            let bounds = cascade.bounds
+            let gaps = CGFloat(max(1, cascade.count - 1))
+            let offset = CGFloat(cascade.index) - CGFloat(cascade.count - 1) / 2
+            var rect = window.frame
+            rect.size.width = min(rect.width, bounds.width)
+            rect.size.height = min(rect.height, bounds.height)
+            let dx = min(32, (bounds.width - rect.width) / gaps)
+            let dy = min(32, (bounds.height - rect.height) / gaps)
+            rect.origin.x = (bounds.midX - rect.width / 2 + offset * dx).rounded()
+            rect.origin.y = (bounds.midY - rect.height / 2 - offset * dy).rounded()
+            window.setFrame(rect, display: true)
+        }
                 
         viewController.editor.changePreviewState(preview)
         viewController.editor.fill(note: note)
@@ -1534,9 +1552,8 @@ class EditorViewController: NSViewController, NSTextViewDelegate, NSMenuItemVali
 
         let note = Note(name: name, project: project)
         note.content = NSMutableAttributedString(string: text)
-        if note.save() {
-            Storage.shared().add(note)
-        }
+        guard note.save() else { return nil }
+        Storage.shared().add(note)
 
         _ = note.scanContentTags()
 

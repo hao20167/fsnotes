@@ -11,7 +11,19 @@
             "value" : "FSNotes"
           }
         },
+        "ar-IQ" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
         "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "FSNotes"
@@ -23,13 +35,97 @@
             "value" : "FSNotes"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "FSNotes"
           }
         },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
         "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "nl-NL" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "FSNotes"
@@ -47,7 +143,8 @@
             "value" : ""
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "CFBundleName" : {
       "comment" : "Bundle name",
@@ -59,7 +156,19 @@
             "value" : "FSNotes"
           }
         },
+        "ar-IQ" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
         "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "FSNotes"
@@ -71,13 +180,97 @@
             "value" : "FSNotes"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "FSNotes"
           }
         },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
         "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "nl-NL" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSNotes"
+          }
+        },
+        "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "FSNotes"
@@ -93,7 +286,25 @@
             "value" : "Markdown"
           }
         },
+        "ar-IQ" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
         "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Markdown"
@@ -105,7 +316,85 @@
             "value" : "Markdown"
           }
         },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
         "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "nl-NL" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Markdown"
@@ -121,6 +410,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "مطلوب لإرفاق صورة بالملاحظات"
+          }
+        },
+        "ar-IQ" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُستخدم الكاميرا لالتقاط صور وإرفاقها بالملاحظات."
           }
         },
         "cs" : {
@@ -141,6 +436,12 @@
             "value" : "Needs for attach photo in notes"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cámara permite hacer fotos para adjuntarlas a las notas."
+          }
+        },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
@@ -151,6 +452,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Needs for attach photo in notes"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המצלמה משמשת לצילום תמונות לצירוף להערות."
           }
         },
         "hi" : {
@@ -171,16 +478,40 @@
             "value" : "撮影した写真をノートに追加できるようにするため"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모에 첨부할 사진을 찍기 위해 카메라를 사용합니다."
+          }
+        },
         "nl-NL" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Behoeften voor het bijvoegen van foto in notities"
           }
         },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A câmera é usada para tirar fotos e anexá-las às notas."
+          }
+        },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Necessário para anexar fotos às notas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Камера нужна, чтобы делать снимки и добавлять их в заметки."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera, notlara eklemek üzere fotoğraf çekmek için kullanılır."
           }
         },
         "uk" : {
@@ -194,6 +525,12 @@
             "state" : "translated",
             "value" : "需要在笔记中附加照片"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用相機拍攝照片並加入筆記。"
+          }
         }
       }
     },
@@ -205,6 +542,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لتشفير الملاحظات وفك تشفيرها باستخدام Face ID"
+          }
+        },
+        "ar-IQ" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُستخدم Face ID لتشفير الملاحظات وفك تشفيرها."
           }
         },
         "cs" : {
@@ -225,6 +568,12 @@
             "value" : "Note encryption and decryption with FaceID"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID permite cifrar y descifrar las notas."
+          }
+        },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
@@ -235,6 +584,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Note encryption and decryption with FaceID"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID משמש להצפנה ולפענוח של הערות."
           }
         },
         "hi" : {
@@ -255,16 +610,40 @@
             "value" : "FaceIDによるノートの暗号化・復号化のため"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모를 암호화하고 복호화할 때 Face ID를 사용합니다."
+          }
+        },
         "nl-NL" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Let op codering en decodering met FaceID"
           }
         },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Face ID é usado para criptografar e descriptografar notas."
+          }
+        },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Criptografar e descriptografar com FaceID"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID используется для шифрования и расшифровки заметок."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face ID, notları şifrelemek ve şifrelerini çözmek için kullanılır."
           }
         },
         "uk" : {
@@ -277,6 +656,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "注意使用 Face 进行加密和解密"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Face ID 為筆記加密和解密。"
           }
         }
       }
@@ -291,7 +676,8 @@
             "value" : ""
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "NSLocationWhenInUseUsageDescription" : {
       "comment" : "Privacy - Location When In Use Usage Description",
@@ -301,6 +687,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "يُطلب عند إرفاق صورة"
+          }
+        },
+        "ar-IQ" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُطلب الموقع عند إرفاق صورة بملاحظة."
           }
         },
         "cs" : {
@@ -321,6 +713,12 @@
             "value" : "Requested when photo attached"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se solicita acceso a la ubicación al adjuntar una foto a una nota."
+          }
+        },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
@@ -331,6 +729,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Requested when photo attached"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בעת צירוף תמונה להערה מתבקשת גישה למיקום."
           }
         },
         "hi" : {
@@ -351,16 +755,40 @@
             "value" : "画像を挿入した際にリクエストされます"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모에 사진을 첨부할 때 위치 접근 권한을 요청합니다."
+          }
+        },
         "nl-NL" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gevraagd wanneer foto bijgevoegd"
           }
         },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O acesso à localização é solicitado ao anexar uma foto a uma nota."
+          }
+        },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Necessário quando existem fotos anexadas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к геопозиции запрашивается при добавлении фотографии в заметку."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota fotoğraf eklenirken konum erişimi istenir."
           }
         },
         "uk" : {
@@ -374,6 +802,12 @@
             "state" : "translated",
             "value" : "附上照片时请求"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將照片加入筆記時會要求取用位置資訊。"
+          }
         }
       }
     },
@@ -385,6 +819,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "مطلوب إذن لحفظ الصور في تطبيق الصور"
+          }
+        },
+        "ar-IQ" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُستخدم هذا الإذن لحفظ الصور في تطبيق الصور."
           }
         },
         "cs" : {
@@ -405,6 +845,12 @@
             "value" : "Needs permission to write images in photos app"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite guardar imágenes en la app Fotos."
+          }
+        },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
@@ -415,6 +861,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Needs permission to write images in photos app"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגישה מאפשרת לשמור תמונות ביישום ״תמונות״."
           }
         },
         "hi" : {
@@ -435,16 +887,40 @@
             "value" : "挿入した画像をライブラリに保存する際に必要です"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진 앱에 이미지를 저장하기 위해 권한이 필요합니다."
+          }
+        },
         "nl-NL" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Heeft toestemming nodig om afbeeldingen in de foto-app te schrijven"
           }
         },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite salvar imagens no app Fotos."
+          }
+        },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Precisa de permissão para escrever imagens no aplicativo de fotos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ нужен для сохранения изображений в приложении «Фото»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Görüntüleri Fotoğraflar uygulamasına kaydetmek için izin gerekir."
           }
         },
         "uk" : {
@@ -458,6 +934,12 @@
             "state" : "translated",
             "value" : "需要权限才能在照片应用中写入图像"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允許將影像儲存到「照片」App。"
+          }
         }
       }
     },
@@ -469,6 +951,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "مطلوب لإرفاق صور بالملاحظات"
+          }
+        },
+        "ar-IQ" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُستخدم الوصول إلى الصور لإرفاقها بالملاحظات."
           }
         },
         "cs" : {
@@ -489,6 +977,12 @@
             "value" : "Needs for attach images in notes"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite adjuntar fotos de la fototeca a las notas."
+          }
+        },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
@@ -499,6 +993,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Needs for attach images in notes"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגישה לספריית התמונות מאפשרת לצרף תמונות להערות."
           }
         },
         "hi" : {
@@ -519,16 +1019,40 @@
             "value" : "画像をノートに挿入する際に必要です"
           }
         },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모에 사진을 첨부하기 위해 사진 보관함에 접근합니다."
+          }
+        },
         "nl-NL" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Behoeften voor het toevoegen van afbeeldingen in notities"
           }
         },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite anexar fotos da fototeca às notas."
+          }
+        },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Necessário para anexar imagens às notas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к медиатеке нужен, чтобы добавлять фотографии в заметки."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notlara fotoğraf eklemek için fotoğraf arşivine erişim gerekir."
           }
         },
         "uk" : {
@@ -542,6 +1066,12 @@
             "state" : "translated",
             "value" : "需要在笔记中附加图像"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允許將照片圖庫中的照片加入筆記。"
+          }
         }
       }
     },
@@ -553,7 +1083,25 @@
             "value" : "TextBundle"
           }
         },
+        "ar-IQ" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
         "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "TextBundle"
@@ -565,7 +1113,85 @@
             "value" : "TextBundle"
           }
         },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
         "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "nl-NL" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextBundle"
+          }
+        },
+        "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "TextBundle"

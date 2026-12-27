@@ -393,9 +393,19 @@ public class SwiftHighlighter {
         let text = attributedString.string as NSString
         let openingLine = text.lineRange(for: NSRange(location: range.location, length: 3))
         let closingLine = text.lineRange(for: NSRange(location: range.upperBound - 3, length: 3))
+        let body = NSRange(location: openingLine.upperBound, length: max(0, closingLine.location - openingLine.upperBound))
+        let isEmpty = text.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: body).location == NSNotFound
+
         for fence in [openingLine, closingLine] {
             attributedString.removeAttribute(NotesTextProcessor.concealedSyntaxFont, range: fence)
             attributedString.addAttribute(.font, value: NotesTextProcessor.codeFont, range: fence)
+            // Keep both markers visible when there is no code to locate the block.
+            if isEmpty {
+                attributedString.removeAttribute(NotesTextProcessor.concealedSyntaxHidden, range: fence)
+                attributedString.removeAttribute(NotesTextProcessor.collapsedCodeFence, range: fence)
+                attributedString.addAttribute(.foregroundColor, value: NotesTextProcessor.syntaxColor, range: fence)
+                continue
+            }
             NotesTextProcessor.concealSyntax(in: attributedString, range: fence)
             attributedString.addAttribute(NotesTextProcessor.collapsedCodeFence, value: UserDefaultsManagement.hideMarkdownSyntax, range: fence)
         }

@@ -93,11 +93,15 @@ extension ViewController {
             return true
             
         case "\(menuId).open":
-            menuItem.title = NSLocalizedString("Open Note in New Window", comment: "File Menu")
+            menuItem.title = (notes?.count ?? 0) > 1
+                ? NSLocalizedString("Open Notes in New Windows", comment: "File Menu")
+                : NSLocalizedString("Open Note in New Window", comment: "File Menu")
             return greaterThanZero
             
         case "\(menuId).duplicate":
-            menuItem.title = NSLocalizedString("Duplicate", comment: "File Menu")
+            menuItem.title = (notes?.count ?? 0) > 1
+                ? NSLocalizedString("Duplicate Notes", comment: "File Menu")
+                : NSLocalizedString("Duplicate", comment: "File Menu")
             return greaterThanZero && (isFirstResponder || isFirstEditor)
             
         case "\(menuId).rename":
@@ -331,7 +335,6 @@ extension ViewController {
         
         let moveMenuItem = NSMenuItem()
         moveMenuItem.title = NSLocalizedString("Move", comment: "Menu")
-        moveMenuItem.image = NSImage(systemSymbolName: "move.3d", accessibilityDescription: nil)
         
         noteMenu.addItem(moveMenuItem)
         let moveMenu = NSMenu()
