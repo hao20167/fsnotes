@@ -37,7 +37,7 @@ extension EditTextView {
         let offsetInLine = selectedRange.location - lineRange.location
         
         let currentLinesString = currentLinesAttr.string
-        let needsNewline = !currentLinesString.hasSuffix("\n")
+        let needsNewline = (currentLinesString as NSString).trailingLineBreak == 0
         
         let newContent = NSMutableAttributedString()
         newContent.append(currentLinesAttr)
@@ -50,9 +50,10 @@ extension EditTextView {
         }
         
         var previousToAppend = previousLineAttr
-        if needsNewline && previousLineAttr.string.hasSuffix("\n") {
+        let previousBreak = (previousLineAttr.string as NSString).trailingLineBreak
+        if needsNewline && previousBreak > 0 {
             let trimmedPrevious = NSMutableAttributedString(attributedString: previousLineAttr)
-            trimmedPrevious.deleteCharacters(in: NSRange(location: trimmedPrevious.length - 1, length: 1))
+            trimmedPrevious.deleteCharacters(in: NSRange(location: trimmedPrevious.length - previousBreak, length: previousBreak))
             previousToAppend = trimmedPrevious
         }
         
@@ -101,7 +102,7 @@ extension EditTextView {
         let offsetInLine = selectedRange.location - lineRange.location
         
         let nextLineString = nextLineAttr.string
-        let needsNewline = !nextLineString.hasSuffix("\n")
+        let needsNewline = (nextLineString as NSString).trailingLineBreak == 0
         
         let newContent = NSMutableAttributedString()
         var nextLineFinalLength = nextLineAttr.length
@@ -117,9 +118,10 @@ extension EditTextView {
         }
         
         var currentToAppend = currentLinesAttr
-        if needsNewline && currentLinesAttr.string.hasSuffix("\n") {
+        let currentBreak = (currentLinesAttr.string as NSString).trailingLineBreak
+        if needsNewline && currentBreak > 0 {
             let trimmedCurrent = NSMutableAttributedString(attributedString: currentLinesAttr)
-            trimmedCurrent.deleteCharacters(in: NSRange(location: trimmedCurrent.length - 1, length: 1))
+            trimmedCurrent.deleteCharacters(in: NSRange(location: trimmedCurrent.length - currentBreak, length: currentBreak))
             currentToAppend = trimmedCurrent
         }
         
@@ -153,10 +155,66 @@ enum VimMode {
     case normal, insert, visual, visualLine
 }
 
+/// Line breaks as NSString.lineRange sees them: files from Windows and text pasted from other
+/// apps have more than "\n". "\r\n" is a single one.
+extension NSString {
+    func lineBreak(at location: Int) -> Int {
+        guard location < length else { return 0 }
+        switch character(at: location) {
+        case 0x0D: return location + 1 < length && character(at: location + 1) == 0x0A ? 2 : 1
+        case 0x0A, 0x85, 0x2028, 0x2029: return 1
+        default: return 0
+        }
+    }
+
+    func lineBreak(before location: Int) -> Int {
+        guard location > 0, lineBreak(at: location - 1) > 0 else { return 0 }
+        return location > 1 && lineBreak(at: location - 2) == 2 ? 2 : 1
+    }
+
+    var trailingLineBreak: Int { lineBreak(before: length) }
+}
+
 struct VimKey {
     let chars: String
     let control: Bool
     let keyCode: UInt16
+}
+
+/// A visual selection that follows the text while it is edited (`gv`)
+struct VisualArea {
+    var anchor: Int
+    var cursor: Int
+    let mode: VimMode
+    private var deletedAt: Int?       // where all of its text was deleted
+
+    init(anchor: Int, cursor: Int, mode: VimMode) {
+        self.anchor = anchor
+        self.cursor = cursor
+        self.mode = mode
+    }
+
+    mutating func textDidChange(in edited: NSRange, delta: Int, undoing: Bool) {
+        let start = min(anchor, cursor), end = max(anchor, cursor)
+        let oldEnd = NSMaxRange(edited) - delta
+        var newStart = start, newEnd = end
+
+        if let place = deletedAt {
+            // Its place is kept for the text typed there or brought back by undo
+            if edited.location >= place {
+                if undoing, delta > 0 { deletedAt = nil }
+                return
+            }
+            deletedAt = max(edited.location, place + delta)
+        } else if edited.location <= start, oldEnd > end {
+            // All of it was changed or deleted
+            if edited.length == 0 { deletedAt = edited.location }
+            return
+        }
+        if start >= oldEnd { newStart += delta } else if start > edited.location { newStart = edited.location }
+        if end >= oldEnd { newEnd += delta } else if end >= edited.location { newEnd = max(newStart, NSMaxRange(edited) - 1) }
+        (anchor, cursor) = anchor <= cursor ? (newStart, newEnd) : (newEnd, newStart)
+    }
 }
 
 /// Per-editor vim state. Text is edited only through NSTextView APIs so undo, saving
@@ -165,7 +223,13 @@ final class VimEngine {
     weak var view: EditTextView?
 
     var mode: VimMode = .normal {
-        didSet { if oldValue != mode { modeChanged() } }
+        didSet {
+            if !isVisual, let area = visualArea {
+                if !replaying { lastVisualArea = area }
+                visualArea = nil
+            }
+            if oldValue != mode { modeChanged() }
+        }
     }
 
     // Pending command state
@@ -188,6 +252,8 @@ final class VimEngine {
     private var desiredX: CGFloat?                // goal x of display-line `j`/`k`
     private var logicalLineMotion = false         // `gj`/`gk`: move by real line
     private var visualAnchor = 0
+    private var visualArea: VisualArea?           // the selection, while there is one
+    private var lastVisualArea: VisualArea?       // the one before, for `gv`
     private var ownSelection = NSRange()          // last selection vim made or took over
     private var isProcessing = false              // vim itself is moving the caret or editing
     private var cursor = 0
@@ -295,6 +361,7 @@ final class VimEngine {
         desiredColumn = nil
         desiredX = nil
         if mode != .normal { mode = .normal }
+        lastVisualArea = nil
     }
 
     private var isVisual: Bool { mode == .visual || mode == .visualLine }
@@ -305,6 +372,7 @@ final class VimEngine {
 
     private var menuObserver: NSObjectProtocol?
     private var selectionObserver: NSObjectProtocol?
+    private var editingObserver: NSObjectProtocol?
 
     init(view: EditTextView) {
         self.view = view
@@ -330,11 +398,22 @@ final class VimEngine {
         selectionObserver = NotificationCenter.default.addObserver(
             forName: NSTextView.didChangeSelectionNotification, object: view, queue: nil
         ) { [weak self] _ in self?.selectionDidChange() }
+        editingObserver = NotificationCenter.default.addObserver(
+            forName: NSTextStorage.didProcessEditingNotification, object: nil, queue: nil
+        ) { [weak self] note in
+            guard let self = self, self.visualArea != nil || self.lastVisualArea != nil,
+                  let storage = self.view?.textStorage, note.object as AnyObject? === storage,
+                  storage.editedMask.contains(.editedCharacters) else { return }
+            let undoing = self.view?.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false
+            self.visualArea?.textDidChange(in: storage.editedRange, delta: storage.changeInLength, undoing: undoing)
+            self.lastVisualArea?.textDidChange(in: storage.editedRange, delta: storage.changeInLength, undoing: undoing)
+        }
     }
 
     deinit {
         if let menuObserver = menuObserver { NotificationCenter.default.removeObserver(menuObserver) }
         if let selectionObserver = selectionObserver { NotificationCenter.default.removeObserver(selectionObserver) }
+        if let editingObserver = editingObserver { NotificationCenter.default.removeObserver(editingObserver) }
         undoObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
@@ -431,9 +510,8 @@ final class VimEngine {
 
     /// End of the line's content (before the newline)
     private func lineEnd(_ loc: Int) -> Int {
-        let r = lineRange(loc)
-        var end = NSMaxRange(r)
-        if end > r.location, end <= length, end > 0, text.character(at: end - 1) == 0x0A { end -= 1 }
+        var end = 0
+        text.getLineStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: min(loc, length), length: 0))
         return end
     }
 
@@ -454,26 +532,34 @@ final class VimEngine {
     }
 
     private func isBlank(_ c: unichar) -> Bool { c == 0x20 || c == 0x09 }
-    private func isNewline(_ c: unichar) -> Bool { c == 0x0A || c == 0x0D }
+    private func isNewline(at loc: Int) -> Bool { text.lineBreak(at: loc) > 0 }
+
+    /// The user-visible character `loc` is part of
+    private func character(at loc: Int) -> NSRange {
+        let t = text
+        if t.lineBreak(at: loc) == 2 { return NSRange(location: loc, length: 2) }
+        if loc > 0, t.lineBreak(at: loc - 1) == 2 { return NSRange(location: loc - 1, length: 2) }
+        return t.rangeOfComposedCharacterSequence(at: loc)
+    }
 
     private func next(_ loc: Int) -> Int {
-        guard loc < length else { return length }
-        return NSMaxRange(text.rangeOfComposedCharacterSequence(at: loc))
+        loc < length ? NSMaxRange(character(at: loc)) : length
     }
 
     private func prev(_ loc: Int) -> Int {
-        guard loc > 0 else { return 0 }
-        return text.rangeOfComposedCharacterSequence(at: loc - 1).location
+        loc > 0 ? character(at: loc - 1).location : 0
     }
 
     private func column(_ loc: Int) -> Int { loc - lineStart(loc) }
 
     private func lineIndex(_ loc: Int) -> Int {
+        let t = text
         var n = 0, i = 0
-        let target = min(loc, length)
+        let target = min(loc, t.length)
         while i < target {
-            if text.character(at: i) == 0x0A { n += 1 }
-            i += 1
+            let lineBreak = t.lineBreak(at: i)
+            if lineBreak > 0, i + lineBreak <= target { n += 1 }
+            i += max(1, lineBreak)
         }
         return n
     }
@@ -484,14 +570,16 @@ final class VimEngine {
     }
 
     private func startOfLine(index: Int) -> Int {
+        let t = text
         var n = 0, i = 0
         if index <= 0 { return 0 }
-        while i < length {
-            if text.character(at: i) == 0x0A {
+        while i < t.length {
+            let lineBreak = t.lineBreak(at: i)
+            i += max(1, lineBreak)
+            if lineBreak > 0 {
                 n += 1
-                if n == index { return i + 1 }
+                if n == index { return i }
             }
-            i += 1
         }
         return lineStart(length)
     }
@@ -500,8 +588,8 @@ final class VimEngine {
 
     private func charClass(_ loc: Int, bigWord: Bool) -> CharClass {
         guard loc < length else { return .newline }
+        if isNewline(at: loc) { return .newline }
         let c = text.character(at: loc)
-        if isNewline(c) { return .newline }
         if isBlank(c) { return .blank }
         if bigWord { return .word }
         if let scalar = UnicodeScalar(c), CharacterSet.alphanumerics.contains(scalar) || c == 0x5F { return .word }
@@ -515,6 +603,7 @@ final class VimEngine {
     private func setCursor(_ loc: Int, keepColumn: Bool = false) {
         guard let view = view else { return }
         var loc = max(0, min(loc, length))
+        if loc < length { loc = character(at: loc).location }
         if mode == .normal {
             loc = min(loc, lastCharPos(loc))
         }
@@ -532,8 +621,23 @@ final class VimEngine {
             view.setSelectedRange(NSRange(location: loc, length: 0))
         }
         ownSelection = view.selectedRange()
+        trackVisualArea()
         view.scrollRangeToVisible(NSRange(location: loc, length: 0))
         view.needsDisplay = true
+    }
+
+    private func trackVisualArea() {
+        visualArea = isVisual ? VisualArea(anchor: visualAnchor, cursor: cursor, mode: mode) : nil
+    }
+
+    /// `gv`: the last selection again; in visual mode the two are exchanged
+    private func reselect() {
+        reset()
+        guard let area = lastVisualArea else { return }
+        if isVisual { lastVisualArea = visualArea }
+        mode = area.mode
+        visualAnchor = area.anchor < length ? character(at: area.anchor).location : prev(length)
+        setCursor(min(area.cursor, prev(length)))
     }
 
     /// Runs a vim command: selection changes it makes are not the user's
@@ -554,7 +658,7 @@ final class VimEngine {
         if sel.length > 0, end <= length {
             // Extended backwards (Shift+←): the caret is at the start
             let backwards = isVisual ? end == NSMaxRange(ownSelection) && sel.location != ownSelection.location : end == cursor
-            select(sel, linewise: sel.location == lineStart(sel.location) && text.character(at: end - 1) == 0x0A, backwards: backwards)
+            select(sel, linewise: sel.location == lineStart(sel.location) && text.lineBreak(before: end) > 0, backwards: backwards)
             return
         }
         // The selection was cleared outside vim (a click, Cmd+X)
@@ -573,6 +677,7 @@ final class VimEngine {
         visualAnchor = backwards ? last : sel.location
         cursor = backwards ? sel.location : last
         ownSelection = sel
+        trackVisualArea()
         desiredColumn = nil; desiredX = nil
     }
 
@@ -629,7 +734,7 @@ final class VimEngine {
         guard let storage = view?.textStorage, range.location <= storage.length else { return }
         let safe = NSRange(location: range.location, length: min(range.length, storage.length - range.location))
         let sub = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: safe))
-        if linewise, sub.length == 0 || !sub.string.hasSuffix("\n") {
+        if linewise, (sub.string as NSString).trailingLineBreak == 0 {
             sub.append(NSAttributedString(string: "\n"))
         }
         register = sub
@@ -649,13 +754,13 @@ final class VimEngine {
         guard pb.changeCount != yankChangeCount else { return }
         yankChangeCount = pb.changeCount
         guard var string = pb.string(forType: .string), !string.isEmpty else { return }
-        string = string.replacingOccurrences(of: "\r\n", with: "\n")
 
         // Our own yank (attachments stripped on the clipboard): keep the richer register
         if string == register.string.replacingOccurrences(of: "\u{FFFC}", with: "") { return }
 
+        string = string.replacingOccurrences(of: "\r\n", with: "\n")
         register = NSAttributedString(string: string, attributes: view?.typingAttributes ?? [:])
-        registerLinewise = string.hasSuffix("\n")
+        registerLinewise = (string as NSString).trailingLineBreak > 0
     }
 
     private func group(_ block: () -> Void) {
@@ -863,6 +968,13 @@ final class VimEngine {
                 setCursor(cursor)
             case "p", "P":
                 applyVisualPut()
+            case "Y", "D", "X", "C", "S", "R":
+                // Whole lines, whatever part of them is selected; `gv` brings back that part
+                let area = visualArea
+                mode = .visualLine
+                setCursor(cursor)
+                visualArea = area
+                applyVisual(["Y": "y", "D": "d", "X": "d"][c] ?? "c")
             case "~": transformVisual(["~"], toggledCase)
             case "u": transformVisual(["u"]) { $0.lowercased() }
             case "U": transformVisual(["U"]) { $0.uppercased() }
@@ -884,6 +996,9 @@ final class VimEngine {
                 let target = hasCount ? startOfLine(index: (Int(count) ?? 1) - 1) : 0
                 count = ""
                 runMotion(Motion(target: firstNonBlank(target), kind: .linewise))
+            } else if c == "v", pendingOperator == nil {
+                reselect()
+                keyLog = []
             } else if c == "J" {
                 command("gJ")
             } else if c == "j" || c == "k" {
@@ -1137,8 +1252,8 @@ final class VimEngine {
             if k == .blank { i = next(i); continue }
             if k == .newline {
                 if stopAtLineEnd && i >= startLineEnd { return i }
-                i += 1
-                if i < length, text.character(at: i) == 0x0A { return i }   // empty line
+                i = next(i)
+                if isNewline(at: i) { return i }   // empty line
                 continue
             }
             break
@@ -1158,7 +1273,7 @@ final class VimEngine {
     private func wordBackward(_ from: Int, bigWord: Bool) -> Int {
         var i = prev(from)
         while i > 0, [.blank, .newline].contains(charClass(i, bigWord: bigWord)) {
-            if charClass(i, bigWord: bigWord) == .newline, i > 0, text.character(at: i - 1) == 0x0A { return i }
+            if charClass(i, bigWord: bigWord) == .newline, text.lineBreak(before: i) > 0 { return i }
             i = prev(i)
         }
         let cls = charClass(i, bigWord: bigWord)
@@ -1168,15 +1283,15 @@ final class VimEngine {
 
     /// The line starting at `start` is empty (the empty last line counts)
     private func isBlankLine(at start: Int, in t: NSString) -> Bool {
-        start >= t.length || t.character(at: start) == 0x0A
+        start >= t.length || t.lineBreak(at: start) > 0
     }
 
     /// Start of the following line, nil on the last line
     private func nextLineStart(_ start: Int, in t: NSString) -> Int? {
         var i = start
         let n = t.length
-        while i < n, t.character(at: i) != 0x0A { i += 1 }
-        return i < n ? i + 1 : nil
+        while i < n, t.lineBreak(at: i) == 0 { i += 1 }
+        return i < n ? i + t.lineBreak(at: i) : nil
     }
 
     /// `}`: skip blank lines (when starting on one), then stop at the next blank line.
@@ -1364,8 +1479,16 @@ final class VimEngine {
         case "y":
             yank(range, linewise: linewise)
             view?.vimFlash(range: range)
+            var target = range.location
+            if isVisual {
+                target = min(visualAnchor, cursor)
+            } else if linewise {
+                // `yy`, `yj`: the cursor stays; `yk`: same column, on the first line
+                target = min(cursor, range.location + column(cursor))
+                target = min(target, lastCharPos(range.location))
+            }
             mode = .normal
-            setCursor(linewise ? min(cursor, max(range.location, cursor)) : range.location)
+            setCursor(target)
             finishCommand(isChange: false)
 
         case "d":
@@ -1373,8 +1496,9 @@ final class VimEngine {
             group {
                 var r = range
                 // Deleting the last line(s): also remove the newline before them
-                if linewise, NSMaxRange(r) == length, r.location > 0, !(text.substring(with: r).hasSuffix("\n")) {
-                    r = NSRange(location: r.location - 1, length: r.length + 1)
+                if linewise, NSMaxRange(r) == length, r.location > 0, r.length == 0 || text.trailingLineBreak == 0 {
+                    let lineBreak = text.lineBreak(before: r.location)
+                    r = NSRange(location: r.location - lineBreak, length: r.length + lineBreak)
                 }
                 replace(r, with: "")
             }
@@ -1388,7 +1512,7 @@ final class VimEngine {
             if linewise {
                 // keep the line (and its indentation), replace its content
                 let indentEnd = firstNonBlank(r.location)
-                let end = text.substring(with: r).hasSuffix("\n") ? NSMaxRange(r) - 1 : NSMaxRange(r)
+                let end = NSMaxRange(r) - (r.length > 0 ? text.lineBreak(before: NSMaxRange(r)) : 0)
                 r = NSRange(location: indentEnd, length: max(0, end - indentEnd))
             }
             view?.breakUndoCoalescing()
@@ -1449,11 +1573,12 @@ final class VimEngine {
         var target = sel.location
         if mode == .visualLine {
             // Lines stay lines whatever was copied
-            let endsLine = text.substring(with: sel).hasSuffix("\n")
-            if endsLine, !content.string.hasSuffix("\n") {
+            let endsLine = (text.substring(with: sel) as NSString).trailingLineBreak > 0
+            let lineBreak = content.mutableString.trailingLineBreak
+            if endsLine, lineBreak == 0 {
                 content.append(newline)
-            } else if !endsLine, content.string.hasSuffix("\n") {
-                content.deleteCharacters(in: NSRange(location: content.length - 1, length: 1))
+            } else if !endsLine, lineBreak > 0 {
+                content.deleteCharacters(in: NSRange(location: content.length - lineBreak, length: lineBreak))
             }
         } else if registerLinewise {
             // Copied lines go on their own lines
@@ -1463,6 +1588,8 @@ final class VimEngine {
         group {
             replace(sel, with: content)
         }
+        // `gv` selects what was put
+        visualArea = VisualArea(anchor: target, cursor: max(target, prev(sel.location + content.length)), mode: mode)
         mode = .normal
         setCursor(target)
         finishCommand(isChange: true)
@@ -1614,11 +1741,12 @@ final class VimEngine {
                 if after {
                     let lr = lineRange(cursor)
                     var insertAt = NSMaxRange(lr)
-                    if insertAt == length, !(text.substring(with: lr).hasSuffix("\n")) {
+                    if insertAt == length, lr.length == 0 || text.trailingLineBreak == 0 {
                         // last line without newline: prepend one, drop the trailing one
                         let c = NSMutableAttributedString(string: "\n")
                         let body = NSMutableAttributedString(attributedString: content)
-                        if body.string.hasSuffix("\n") { body.deleteCharacters(in: NSRange(location: body.length - 1, length: 1)) }
+                        let lineBreak = body.mutableString.trailingLineBreak
+                        body.deleteCharacters(in: NSRange(location: body.length - lineBreak, length: lineBreak))
                         c.append(body)
                         replace(NSRange(location: insertAt, length: 0), with: c)
                         insertAt += 1
@@ -1657,10 +1785,10 @@ final class VimEngine {
             for _ in 0..<(lines - 1) {
                 let end = lineEnd(cursor)
                 guard end < length else { break }
-                var k = end + 1
+                var k = end + text.lineBreak(at: end)
                 // gJ keeps the next line's leading whitespace, J drops it
                 while spaces, k < length, isBlank(text.character(at: k)) { k += 1 }
-                let nextEmpty = k >= length || text.character(at: k) == 0x0A
+                let nextEmpty = k >= length || isNewline(at: k)
                 let prevBlank = end > lineStart(cursor) && isBlank(text.character(at: end - 1))
                 let sep = (!spaces || nextEmpty || prevBlank || end == lineStart(cursor)) ? "" : " "
                 replace(NSRange(location: end, length: k - end), with: sep)
@@ -1817,7 +1945,7 @@ extension EditTextView {
     func vimCaretWidth() -> CGFloat {
         guard let storage = textStorage, let lm = layoutManager, let container = textContainer else { return 8 }
         let loc = selectedRange().location
-        if loc < storage.length, (storage.string as NSString).character(at: loc) != 0x0A {
+        if loc < storage.length, (storage.string as NSString).lineBreak(at: loc) == 0 {
             let glyph = lm.glyphIndexForCharacter(at: loc)
             let rect = lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
             if rect.width > 1 { return min(rect.width, UserDefaultsManagement.noteFont.pointSize * 1.2) }
