@@ -2444,7 +2444,9 @@ class ViewController: EditorViewController,
             }
             
             // Save position
-            editor.note?.setSelectedRange(range: textView.selectedRange())
+            if !editor.isFilling {
+                editor.note?.setSelectedRange(range: textView.selectedRange())
+            }
         }
     
         editor.userActivity?.needsSave = true

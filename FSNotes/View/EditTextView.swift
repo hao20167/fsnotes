@@ -126,13 +126,20 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
                   let layoutManager = self.layoutManager
             else { return }
 
-            let fullRange = NSRange(location: 0, length: textStorage.length)
+            // Only the paragraphs being drawn: going through a long note on every redraw makes typing slow
+            guard textStorage.length > 0, let container = textContainer else { return }
+            let drawn = dirtyRect.insetBy(dx: 0, dy: -20).offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y)
+            let glyphs = layoutManager.glyphRange(forBoundingRect: drawn, in: container)
+            let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            guard NSMaxRange(characters) <= textStorage.length else { return }
+            let drawnRange = (textStorage.string as NSString).paragraphRange(for: characters)
 
-            attributedString().enumerateAttributes(in: fullRange, options: .reverse) { attributes, range, _ in
+            textStorage.enumerateAttributes(in: drawnRange, options: .reverse) { attributes, range, _ in
                 guard range.location >= 0,
                       range.location + range.length <= textStorage.length else { return }
                 
-                guard attributes.index(forKey: .tag) != nil,
+                // Inside a formula the picture of the formula is drawn instead
+                guard attributes.index(forKey: .tag) != nil, attributes[MathPreview.key] == nil,
                       let font = attributes[.font] as? NSFont
                 else { return }
 
@@ -180,7 +187,8 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
                     NSColor.tagColor.setFill()
                     path.fill()
 
-                    let fragmentCharRange = layoutManager.characterRange(forGlyphRange: intersectionRange, actualGlyphRange: nil)
+                    // Hidden characters around the tag can belong to the same glyphs
+                    let fragmentCharRange = NSIntersectionRange(range, layoutManager.characterRange(forGlyphRange: intersectionRange, actualGlyphRange: nil))
                     let fragmentText = (tag as NSString).substring(with: NSRange(
                         location: fragmentCharRange.location - range.location,
                         length: fragmentCharRange.length
@@ -929,7 +937,13 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
         note.save(attributed: self.attributedString())
     }
 
+    /// The text is being replaced: the selection changes that follow are not the user's
+    private(set) var isFilling = false
+
     func fill(note: Note, highlight: Bool = false, force: Bool = false) {
+        isFilling = true
+        defer { isFilling = false }
+
         isScrollPositionSaverLocked = true
         if self.note !== note {
             pendingPreviewSourceLine = nil
@@ -1022,6 +1036,12 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
         
         if highlight {
             textStorage?.highlightKeyword(search: getSearchText())
+        }
+
+        // Otherwise restored when the editor gets the focus
+        if window?.firstResponder === self, let range = note.getSelectedRange() {
+            let location = min(range.location, storage.length)
+            setSelectedRange(NSRange(location: location, length: min(range.length, storage.length - location)))
         }
 
         editorViewController?.restoreScrollPosition()

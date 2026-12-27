@@ -89,7 +89,8 @@ extension EditTextView {
     }
     
     private func detectCodeBlockLanguageInput(at location: Int, in text: NSString) -> CompletionContext? {
-        var searchPos = location - 1
+        // The whole ``` has to be before the caret
+        var searchPos = location - 3
         
         while searchPos >= 0 && location - searchPos < 30 {
             if searchPos + 3 <= text.length {
