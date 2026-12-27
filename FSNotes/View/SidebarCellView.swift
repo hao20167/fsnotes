@@ -29,6 +29,7 @@ class SidebarCellView: NSTableCellView {
                 return
             }
 
+            Storage.shared().savePending()
             try FileManager.default.moveItem(at: src, to: dst)
         } catch {
             sender.stringValue = project.url.lastPathComponent

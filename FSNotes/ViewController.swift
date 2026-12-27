@@ -1480,6 +1480,7 @@ class ViewController: EditorViewController,
             return
         }
         
+        note.savePending()
         note.overwrite(url: newUrl)
         
         do {

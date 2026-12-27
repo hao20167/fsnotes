@@ -1470,8 +1470,6 @@ class EditorViewController: NSViewController, NSTextViewDelegate, NSMenuItemVali
         vc.prevCommit = nil
 
         if editor.isEditable {
-            note.isBlocked = true
-
             editor.textStorage?.removeHighlight()
             note.save(attributed: editor.attributedString())
 

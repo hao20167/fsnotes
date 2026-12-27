@@ -441,6 +441,15 @@ class Storage {
         return try? FileManager.default.url(for: .trashDirectory, in: .allDomainsMask, appropriateFor: url, create: false)
     }
     
+    /// Writes everything typed so far (saving waits up to a second otherwise)
+    public func savePending() {
+        for note in noteList {
+            note.savePending()
+        }
+
+        ciphertextWriter.waitUntilAllOperationsAreFinished()
+    }
+
     public func resetCacheAttributes() {
         for note in self.noteList {
             note.cacheHash = nil

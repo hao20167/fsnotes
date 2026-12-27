@@ -92,6 +92,8 @@ extension EditorViewController {
         guard let commit = sender.representedObject as? Commit else { return }
         guard let note = vcEditor?.note else { return }
 
+        note.savePending()
+
         if vc.prevCommit == nil {
             saveRevision(project: note.project, commitMessage: "Auto save on history checkout")
         }

@@ -199,6 +199,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Storage.shared().savePending()
+
         UserDefaultsManagement.crashedLastTime = false
         
         AppDelegate.saveWindowsState()

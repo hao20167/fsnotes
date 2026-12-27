@@ -51,6 +51,13 @@ public class Note: NSObject  {
 
     private var decryptedTemporarySrc: URL?
     private let writeLock = NSRecursiveLock()
+
+    private let unsavedLock = NSLock()
+    private var unsavedText: NSAttributedString?
+    private var encryptionRequest = 0
+
+    /// The text the steps in `undoManager` belong to
+    private var undoText: NSAttributedString?
     public private(set) var lastSaveError: Error?
 
     public var isLoaded = false
@@ -439,6 +446,8 @@ public class Note: NSObject  {
     }
     
     func move(to: URL, project: Project? = nil, forceRewrite: Bool = false) -> Bool {
+        savePending()
+
         let sharedStorage = Storage.shared()
 
         do {
@@ -576,6 +585,8 @@ public class Note: NSObject  {
     #if os(OSX)
     func removeFile(completely: Bool = false) -> Array<URL>? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+
+        savePending()
 
         if isTrash() || completely {
             do {
@@ -1016,41 +1027,92 @@ public class Note: NSObject  {
         return fileName
     }
 
+    /// Saves the text of the editor in the background, at most once per second. Until it is
+    /// written it stays in `unsavedText`: only a newer text of this note replaces it.
     public func save(attributed: NSAttributedString) {
         if container == .encryptedTextPack { return }
-        
+
         guard let copy = attributed.copy() as? NSAttributedString else {
             return
         }
-        
+
+        // Current at once: the note can be shown again before it is written
+        content = NSMutableAttributedString(attributedString: copy)
+        undoText = copy
         modifiedLocalAt = Date()
-        
-        let operation = BlockOperation()
-        operation.addExecutionBlock { [weak self] in
-            guard let self = self else {
-                return
+
+        unsavedLock.lock()
+        let isWaiting = unsavedText != nil
+        unsavedText = copy
+        isBlocked = true
+        unsavedLock.unlock()
+
+        guard !isWaiting else { return }
+
+        Storage.shared().plainWriter.addOperation {
+            if self.savePending() {
+                Storage.shared().add(self)
+                usleep(1000000)
             }
-            
-            if operation.isCancelled {
-                return
-            }
-            
-            let mutable = NSMutableAttributedString(attributedString: copy)
-            self.save(content: mutable)
-            usleep(1000000)
-            
-            if !operation.isCancelled {
-                self.isBlocked = false
-            }
+
+            self.unsavedLock.lock()
+            if self.unsavedText == nil { self.isBlocked = false }
+            self.unsavedLock.unlock()
         }
-        
-        Storage.shared().plainWriter.cancelAllOperations()
-        Storage.shared().plainWriter.addOperation(operation)
+    }
+
+    /// Writes the text still waiting to be saved now. Call it before the file is moved, locked,
+    /// replaced or the app quits.
+    @discardableResult
+    public func savePending() -> Bool {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+
+        guard let text = takeUnsavedText(), container != .encryptedTextPack else { return false }
+
+        return write(attributedString: NSMutableAttributedString(attributedString: text).unloadAttachments())
+    }
+
+    @discardableResult
+    private func takeUnsavedText() -> NSAttributedString? {
+        unsavedLock.lock()
+        defer { unsavedLock.unlock() }
+
+        let text = unsavedText
+        unsavedText = nil
+        return text
+    }
+
+    private func nextEncryptionRequest() -> Int {
+        unsavedLock.lock()
+        defer { unsavedLock.unlock() }
+
+        encryptionRequest += 1
+        return encryptionRequest
+    }
+
+    private func lastEncryptionRequest() -> Int {
+        unsavedLock.lock()
+        defer { unsavedLock.unlock() }
+
+        return encryptionRequest
+    }
+
+    /// Undo steps are positions in the text they were made in. When the note was changed
+    /// elsewhere (iCloud, git, another app) they would cut the new text up.
+    public func removeOutdatedUndo() {
+        guard let undoText = undoText, undoText.string != content.string else { return }
+
+        undoManager.removeAllActions()
+        self.undoText = nil
     }
 
     public func save(content: NSMutableAttributedString) {
         writeLock.lock()
         defer { writeLock.unlock() }
+
+        // Newer than what is waiting. In the background (iOS) the waiting text may be the newer one
+        if Thread.isMainThread { takeUnsavedText() }
 
         self.content = content
 
@@ -1073,6 +1135,11 @@ public class Note: NSObject  {
     }
         
     public func save() -> Bool {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+
+        if Thread.isMainThread { takeUnsavedText() }
+
         let attributedString = self.content.unloadAttachments()
 
         return write(attributedString: attributedString)
@@ -1114,10 +1181,11 @@ public class Note: NSObject  {
             try FileManager.default.setAttributes(attributes, ofItemAtPath: dst.path)
 
             if decryptedTemporarySrc != nil {
-                Storage.shared().ciphertextWriter.cancelAllOperations()
+                let request = nextEncryptionRequest()
+
                 Storage.shared().ciphertextWriter.addOperation {
-                    guard Storage.shared().ciphertextWriter.operationCount == 1 else { return }
-                    self.writeEncrypted()
+                    // A newer text of this note has its own operation
+                    if request == self.lastEncryptionRequest() { self.writeEncrypted() }
                 }
             }
         } catch {
@@ -1834,6 +1902,9 @@ public class Note: NSObject  {
     public func unEncryptUnlocked() -> Bool {
         guard let decSrcUrl = decryptedTemporarySrc else { return false }
 
+        savePending()
+        Storage.shared().ciphertextWriter.waitUntilAllOperationsAreFinished()
+
         let originalSrc = url
 
         do {
@@ -1868,6 +1939,8 @@ public class Note: NSObject  {
         if container == .encryptedTextPack {
             return false
         }
+
+        savePending()
         
         var temporaryFlatSrc: URL?
         let isContainer = isTextBundle()
@@ -1967,6 +2040,8 @@ public class Note: NSObject  {
 
     public func lock() -> Bool {
         guard let temporaryURL = self.decryptedTemporarySrc else { return false }
+
+        savePending()
 
         while true {
             if Storage.shared().ciphertextWriter.operationCount == 0 {
@@ -2134,6 +2209,8 @@ public class Note: NSObject  {
     }
     
     public func convertContainer(to: NoteContainer) {
+        savePending()
+
         if to == .textBundleV2 {
             let tempUrl = convertFlatToTextBundle()
             

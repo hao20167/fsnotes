@@ -963,6 +963,8 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
         }
 
         undoManager?.removeAllActions(withTarget: self)
+        vim.prepareForMenuUndo()
+        note.removeOutdatedUndo()
         registerHandoff(note: note)
 
         // resets timer if editor refilled 

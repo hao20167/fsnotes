@@ -14,6 +14,7 @@ class FileSystemEventManager {
     private var watcher: FileWatcher?
     private var observedFolders: [String]
     private var textBundleItems = ["text.markdown", "text.md", "text.txt", "info.json"]
+    private var blockedNotes = Set<ObjectIdentifier>()
 
     init(storage: Storage, delegate: ViewController) {
         self.storage = storage
@@ -242,7 +243,17 @@ class FileSystemEventManager {
     }
     
     private func reloadNote(note: Note) {
-        guard !note.isBlocked, note.container != .encryptedTextPack else {
+        guard note.container != .encryptedTextPack else { return }
+
+        // Being edited: look again once it is saved, the change may come from elsewhere
+        guard !note.isBlocked else {
+            if blockedNotes.insert(ObjectIdentifier(note)).inserted {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak note] in
+                    guard let self = self, let note = note else { return }
+                    self.blockedNotes.remove(ObjectIdentifier(note))
+                    self.reloadNote(note: note)
+                }
+            }
             return
         }
 
