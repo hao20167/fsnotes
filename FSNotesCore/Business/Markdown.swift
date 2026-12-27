@@ -165,7 +165,9 @@ private let imageWidthRegex = try! NSRegularExpression(pattern: "(<img [^>]*?)al
 func applyImageWidths(_ html: String) -> String {
     guard html.contains("|") else { return html }
     let range = NSRange(html.startIndex..., in: html)
-    return imageWidthRegex.stringByReplacingMatches(in: html, range: range, withTemplate: "$1alt=\"$2\" style=\"width: $3px; max-width: 100%;\"")
+    // !important: main.css has `width: auto !important`. object-fit: keeps the proportions
+    // of tall images, whose height main.css limits.
+    return imageWidthRegex.stringByReplacingMatches(in: html, range: range, withTemplate: "$1alt=\"$2\" style=\"width: $3px !important; max-width: 100%; object-fit: contain;\"")
 }
 
 func generateAlphabeticalString(length: Int) -> String {
