@@ -48,6 +48,13 @@ void testDisplay(void) {
   for (NSUInteger i = 0; i <= 3; i++) { E.selectedRange = NSMakeRange(at(@"```\nlorem") + i, 0); keys(@"i"); [E insertText:@"`" replacementRange:E.selectedRange]; keys(@"<esc>u"); }
   ok(@"typing between the backticks of a code block", [E.string containsString:@"\n```\nlorem\n```\n"], E.string);
 
+  // A code block right below another one: its fence stays visible while typing in it
+  writeDisk(@"Blocks", @"# Blocks\n\n```\nlorem\n```\n```\nipsum\n```\n\ndolor\n"); for (int i = 0; i < 50 && rowOf(@"Blocks") < 0; i++) spin(0.1);
+  openNote(@"Blocks"); E.selectedRange = NSMakeRange(at(@"ipsum") + 2, 0); keys(@"iab"); [E insertText:@"c" replacementRange:E.selectedRange];
+  id hidden = [E.textStorage attribute:@"concealedSyntaxHidden" atIndex:at(@"```\nip") effectiveRange:nil];
+  ok(@"typing in the second of two code blocks: its fence is shown", hidden && ![hidden boolValue], shown());
+  keys(@"<esc>gg"); ok(@"outside of them: all fences are hidden", ![shown() containsString:@"open fence"], shown());
+
   // The caret survives when the text is loaded again under it
   openNote(@"Rich"); E.selectedRange = NSMakeRange(at(@"\n") + 9, 0); spin(0.1); NSUInteger place = E.selectedRange.location;
   openNote(@"Beta"); openNote(@"Rich"); ok(@"back in a note: the caret is where it was", E.selectedRange.location == place, @(E.selectedRange.location).description);
@@ -75,7 +82,13 @@ void testDisplay(void) {
     [all appendFormat:@"== %d %@ at %lu, %lu characters\n%@text: %@\n", i, did.debugDescription, E.selectedRange.location, E.string.length, now, [E.string stringByReplacingOccurrencesOfString:@"\n" withString:@"⏎"]];
     if (dump) { FILE *h = fopen(dump, i ? "a" : "w"); fputs(all.UTF8String, h); fclose(h); [all setString:@""]; continue; }
     if (i % 5 == 4) {   // another setting makes the app go through the whole note
-      setHiding(NO); if (![shown() containsString:@"hidden"]) revealed++;
+      setHiding(NO); NSString *open = shown();
+      if (![open containsString:@"hidden"]) revealed++;
+      else {
+        NSString *line = nil; for (NSString *l in [open componentsSeparatedByString:@"\n"]) if ([l containsString:@"hidden"]) { line = l; break; }
+        NSUInteger where = line.integerValue; NSRange near = NSIntersectionRange(NSMakeRange(where > 25 ? where - 25 : 0, 60), NSMakeRange(0, E.string.length));
+        [wrong addObject:[NSString stringWithFormat:@"step %d (%@), still hidden when nothing should be: %@ in %@, caret %lu", i, did, line, [E.string substringWithRange:near].debugDescription, E.selectedRange.location]];
+      }
       setHiding(YES); NSString *whole = shown();
       if (![whole isEqual:now]) [wrong addObject:[NSString stringWithFormat:@"step %d (%@), syntax: %@", i, did, firstDifference(now, whole)]];
       checked++;
@@ -89,5 +102,6 @@ void testDisplay(void) {
     }
   }
   if (dump) { ok(@"written", YES, nil); return; }
+  [all writeToFile:[DIR stringByAppendingString:@"/steps.txt"] atomically:YES encoding:4 error:nil];   // kept when a test fails
   ok([NSString stringWithFormat:@"%d random edits: hidden syntax and formulas are right", steps], checked > 40 && revealed == checked && !wrong.count, wrong.description);
 }

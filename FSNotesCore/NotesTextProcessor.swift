@@ -218,6 +218,15 @@ public class NotesTextProcessor {
         return result
     }
 
+    private static func hasEverywhere(_ key: NSAttributedString.Key, _ matches: (Any?) -> Bool,
+                                      in text: NSAttributedString, range: NSRange) -> Bool {
+        var result = true
+        text.enumerateAttribute(key, in: range) { value, _, stop in
+            if !matches(value) { result = false; stop.pointee = true }
+        }
+        return result
+    }
+
     static func refreshConcealedSyntax(in textStorage: NSTextStorage, selection: NSRange,
                                        codeBlockRanges: [NSRange], isFocused: Bool) -> Bool {
         guard NSMaxRange(selection) <= textStorage.length else { return false }
@@ -244,18 +253,21 @@ public class NotesTextProcessor {
                 : NSIntersectionRange(activeParagraph, range).length > 0
             let reveal = !hides || (isFocused && isActive)
             var markerChanged = false
-            if isCodeFence,
-               textStorage.attribute(NotesTextProcessor.collapsedCodeFence, at: range.location, effectiveRange: nil) as? Bool != !reveal {
-                textStorage.addAttribute(NotesTextProcessor.collapsedCodeFence, value: !reveal, range: range)
-                markerChanged = true
+            // Two fences next to each other are one run and may differ: look at all of it
+            if isCodeFence {
+                textStorage.enumerateAttribute(NotesTextProcessor.collapsedCodeFence, in: range) { value, part, _ in
+                    guard let collapsed = value as? Bool, collapsed != !reveal else { return }
+                    textStorage.addAttribute(NotesTextProcessor.collapsedCodeFence, value: !reveal, range: part)
+                    markerChanged = true
+                }
             }
-            if textStorage.attribute(concealedSyntaxHidden, at: range.location, effectiveRange: nil) as? Bool != !reveal {
+            if !hasEverywhere(concealedSyntaxHidden, { $0 as? Bool == !reveal }, in: textStorage, range: range) {
                 textStorage.addAttribute(concealedSyntaxHidden, value: !reveal, range: range)
                 markerChanged = true
             }
             let color = reveal ? NotesTextProcessor.syntaxColor : PlatformColor.clear
-            if (textStorage.attribute(.font, at: range.location, effectiveRange: nil) as? PlatformFont) != font ||
-               (textStorage.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? PlatformColor) != color {
+            if !hasEverywhere(.font, { $0 as? PlatformFont == font }, in: textStorage, range: range) ||
+               !hasEverywhere(.foregroundColor, { $0 as? PlatformColor == color }, in: textStorage, range: range) {
                 textStorage.addAttributes([.font: font, .foregroundColor: color], range: range)
                 markerChanged = true
             }

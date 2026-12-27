@@ -44,6 +44,7 @@ This fork is based on FSNotes 7.6.5. Notes stay plain files on disk: only the in
   - undo in a note that was changed meanwhile by iCloud, git or another app: it cut the new text up and saved it.
 - **Long notes stay fast.** In a note of 270,000 characters a key took 70–140 ms, now about 15 ms (`j`/`k` 4 ms): hidden syntax, tags and formulas are only updated where the text changed.
 - Fixes crashes when a `#tag` was inside a formula and when editing right before or between the backticks of a code fence, and the caret jumping to the end of an open note that iCloud changed.
+- In a code block right below another one, the opening fence stays visible while you type in the block.
 - The Share extension works in this fork too: turn on FSNotes once in System Settings → General → Login Items & Extensions → Sharing.
 - Builds with Xcode 16.2 (newer macOS 26 APIs are compiled only with Xcode 26). `Tools/VimTests/run.sh` tests the Vim engine, `Tools/AppTests/run.sh <FSNotes.app>` drives a copy of the real app with its own notes and settings, `Tools/release.sh` does everything a release needs.
 
