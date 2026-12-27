@@ -2090,6 +2090,36 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
 
 // MARK: - Image size
 
+/// The width in points, shown on an image while it is resized
+final class ImageWidthBadge: NSView {
+    private let label = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.7).cgColor
+        layer?.cornerRadius = 5
+        label.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        label.textColor = .white
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// Bottom right corner of the image, or of the part of it that can be seen
+    func show(width: Int, on image: NSRect, in visible: NSRect) {
+        label.stringValue = "\(width) pt"
+        label.sizeToFit()
+        label.setFrameOrigin(NSPoint(x: 6, y: 3))
+
+        let size = NSSize(width: label.frame.width + 12, height: label.frame.height + 6)
+        let shown = image.intersection(visible)
+        let area = shown.isEmpty ? visible : shown
+        frame = NSRect(x: max(visible.minX, area.maxX - size.width - 8), y: max(visible.minY, area.maxY - size.height - 8),
+                       width: size.width, height: size.height)
+    }
+}
+
 extension EditTextView {
     private static let imageResizeMargin: CGFloat = 6
     private static let imageMinWidth: CGFloat = 32
@@ -2148,6 +2178,9 @@ extension EditTextView {
         var width = original.width
         var moved = false
 
+        let badge = ImageWidthBadge()
+        defer { badge.removeFromSuperview() }
+
         let mask: NSEvent.EventTypeMask = [.leftMouseDragged, .leftMouseUp]
         while let next = window.nextEvent(matching: mask, until: .distantFuture, inMode: .eventTracking, dequeue: true) {
             if next.type == .leftMouseUp { break }
@@ -2161,6 +2194,9 @@ extension EditTextView {
             attachment.bounds = NSRect(origin: .zero, size: image.size)
             manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
             needsDisplay = true
+
+            if badge.superview == nil { addSubview(badge) }
+            badge.show(width: Int(width), on: imageFrame(at: hit.index) ?? hit.frame, in: visibleRect)
         }
 
         if moved, width != original.width {
