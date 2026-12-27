@@ -21,6 +21,7 @@ This fork is based on FSNotes 7.6.5. Notes stay plain files on disk: only the in
   - `y` briefly highlights what was copied and also copies it to the system clipboard; `p` / `P` paste text copied in other apps.
   - `u` / `Ctrl-R` undo and redo one whole command (an insert session counts as one step); `Cmd+Z` undoes and `Cmd+Y` or `Cmd+Shift+Z` redoes in every mode (in Vim mode `Cmd+Y` is redo, not Strikethrough).
   - `g-` / `g+` step back and forward through every earlier version of the note, including what an undo followed by new typing would otherwise lose.
+  - Text selected with the mouse, `Shift`+arrows or `Cmd+A` is a Visual selection: `y`, `d`, `c`, `p`, `r`, `~`, `u`, `U`… act on it (triple click selects whole lines) and the arrow keys extend it. In Insert mode selections work as usual on macOS.
   - With Vim mode on, `Esc` belongs to Vim; use `Cmd+Shift+B` to hide the explorer.
 - **Inline preview of LaTeX math and Markdown tables** (when "Hide Markdown syntax" is on).
   - `$…$`, `\(…\)` and `$$…$$` render with [SwiftMath](https://github.com/mgriebling/SwiftMath); tables render as a grid.

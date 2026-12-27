@@ -444,6 +444,11 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
         selectingWithMouse = false
         refreshConcealedSyntax()
         saveSelectedRange()
+        if UserDefaultsManagement.vimMode {
+            // The mouse was tracked until its release, which is the current event by now
+            let release = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp ? $0 : nil } ?? event
+            vim.mouseDidSelect(at: characterIndexForInsertion(at: convert(release.locationInWindow, from: nil)), clicks: event.clickCount)
+        }
 
         if !self.dragDetected {
             self.handleClick(event)
@@ -935,6 +940,11 @@ class EditTextView: NSTextView, NSTextFinderClient, NSSharingServicePickerDelega
             // Close the vim command/undo group on the old note's undo manager first
             vim.noteDidChange()
             VimSearchBar.shared.dismiss()
+
+            // Vim opens a note in normal mode: only the caret is restored, not a selection
+            if UserDefaultsManagement.vimMode, let range = note.getSelectedRange(), range.length > 0 {
+                note.setSelectedRange(range: NSRange(location: range.location, length: 0))
+            }
         }
 
         if !note.isLoaded {

@@ -188,6 +188,8 @@ final class VimEngine {
     private var desiredX: CGFloat?                // goal x of display-line `j`/`k`
     private var logicalLineMotion = false         // `gj`/`gk`: move by real line
     private var visualAnchor = 0
+    private var ownSelection = NSRange()          // last selection vim made or took over
+    private var isProcessing = false              // vim itself is moving the caret or editing
     private var cursor = 0
 
     private var lastChange = [VimKey]()
@@ -285,6 +287,7 @@ final class VimEngine {
         endCommandUndo()
         history = []
         historyIndex = -1
+        ownSelection = NSRange()
         reopenInsertGroup = false
         reset()
         recordingChange = false
@@ -294,11 +297,14 @@ final class VimEngine {
         if mode != .normal { mode = .normal }
     }
 
+    private var isVisual: Bool { mode == .visual || mode == .visualLine }
+
     private var hasPendingCommand: Bool {
         pendingOperator != nil || !pendingPrefix.isEmpty || !count.isEmpty || !opCount.isEmpty
     }
 
     private var menuObserver: NSObjectProtocol?
+    private var selectionObserver: NSObjectProtocol?
 
     init(view: EditTextView) {
         self.view = view
@@ -316,12 +322,19 @@ final class VimEngine {
             undoObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
                 guard let self = self, let um = self.view?.undoManager, (note.object as AnyObject?) === um else { return }
                 self.recordHistory()
+                if note.name == .NSUndoManagerDidUndoChange || note.name == .NSUndoManagerDidRedoChange {
+                    self.menuUndoDidFinish()
+                }
             })
         }
+        selectionObserver = NotificationCenter.default.addObserver(
+            forName: NSTextView.didChangeSelectionNotification, object: view, queue: nil
+        ) { [weak self] _ in self?.selectionDidChange() }
     }
 
     deinit {
         if let menuObserver = menuObserver { NotificationCenter.default.removeObserver(menuObserver) }
+        if let selectionObserver = selectionObserver { NotificationCenter.default.removeObserver(selectionObserver) }
         undoObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
@@ -358,14 +371,24 @@ final class VimEngine {
             return false
         }
 
-        // Arrow keys / page keys keep working natively in normal mode
-        let passthrough = [kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow, kVK_PageUp, kVK_PageDown, kVK_Home, kVK_End]
-        if passthrough.contains(Int(event.keyCode)) && mode == .normal {
+        // Arrows are h j k l in visual mode and inside a command (`d→`, `3↓`). Otherwise, or with
+        // a modifier (Shift, Option…), they and the page keys keep working natively.
+        let arrows = [kVK_LeftArrow: "h", kVK_RightArrow: "l", kVK_UpArrow: "k", kVK_DownArrow: "j"]
+        let pageKeys = [kVK_PageUp, kVK_PageDown, kVK_Home, kVK_End]
+        var arrow: String?
+        if let motion = arrows[Int(event.keyCode)] {
+            guard isVisual || hasPendingCommand, flags.isDisjoint(with: [.shift, .option, .control]) else { return false }
+            // `f`, `r`, `i`… wait for a character, not for an arrow
+            guard pendingPrefix.isEmpty else { reset(); return true }
+            arrow = motion
+        } else if pageKeys.contains(Int(event.keyCode)) {
             return false
         }
 
         let chars: String
-        if event.keyCode == UInt16(kVK_Escape) {
+        if let arrow = arrow {
+            chars = arrow
+        } else if event.keyCode == UInt16(kVK_Escape) {
             chars = "\u{1B}"
         } else if event.keyCode == UInt16(kVK_Return) || event.keyCode == UInt16(kVK_ANSI_KeypadEnter) {
             chars = "\r"
@@ -387,7 +410,9 @@ final class VimEngine {
             endCommandUndo()
         }
 
-        process(VimKey(chars: chars, control: flags.contains(.control), keyCode: event.keyCode))
+        performing {
+            process(VimKey(chars: chars, control: flags.contains(.control), keyCode: event.keyCode))
+        }
 
         if mode != .insert && !hasPendingCommand {
             endCommandUndo()
@@ -506,18 +531,78 @@ final class VimEngine {
         default:
             view.setSelectedRange(NSRange(location: loc, length: 0))
         }
+        ownSelection = view.selectedRange()
         view.scrollRangeToVisible(NSRange(location: loc, length: 0))
         view.needsDisplay = true
     }
 
+    /// Runs a vim command: selection changes it makes are not the user's
+    private func performing(_ block: () -> Void) {
+        let outer = isProcessing
+        isProcessing = true
+        block()
+        isProcessing = outer
+    }
+
+    /// Takes over the selection of the view. Text selected outside vim (mouse, Shift+arrows,
+    /// Cmd+A, find) is a visual selection, like vim's `mouse=a`; whole lines are linewise.
     private func syncCursorFromView() {
         guard let view = view else { return }
-        let sel = view.selectedRange()
-        if mode == .visual || mode == .visualLine { return }
+        let sel = view.selectedRange(), end = NSMaxRange(sel)
+        if isVisual, sel == ownSelection { return }
+
+        if sel.length > 0, end <= length {
+            // Extended backwards (Shift+←): the caret is at the start
+            let backwards = isVisual ? end == NSMaxRange(ownSelection) && sel.location != ownSelection.location : end == cursor
+            select(sel, linewise: sel.location == lineStart(sel.location) && text.character(at: end - 1) == 0x0A, backwards: backwards)
+            return
+        }
+        // The selection was cleared outside vim (a click, Cmd+X)
+        if isVisual { mode = .normal }
+
         let location = min(sel.location, length)
         // Moved by mouse/arrow keys/editing: forget the column remembered by j/k
         if location != cursor { desiredColumn = nil; desiredX = nil }
         cursor = location
+        ownSelection = sel
+    }
+
+    private func select(_ sel: NSRange, linewise: Bool, backwards: Bool) {
+        let last = prev(NSMaxRange(sel))
+        mode = linewise ? .visualLine : .visual
+        visualAnchor = backwards ? last : sel.location
+        cursor = backwards ? sel.location : last
+        ownSelection = sel
+        desiredColumn = nil; desiredX = nil
+    }
+
+    private func selectionDidChange() {
+        guard UserDefaultsManagement.vimMode, !isProcessing, mode != .insert,
+              let view = view, view.selectedRange() != ownSelection else { return }
+        // `d`, then a click: the command is cancelled
+        if hasPendingCommand { reset() }
+        syncCursorFromView()
+    }
+
+    /// The mouse was released at the character `location`
+    func mouseDidSelect(at location: Int, clicks: Int) {
+        guard mode != .insert, let view = view else { return }
+        reset()
+        syncCursorFromView()
+
+        let sel = view.selectedRange()
+        guard isVisual, sel.length > 0 else { return }
+        // Triple click: also linewise on the last line, which has no newline
+        let wholeLines = clicks > 2 && sel.location == lineStart(sel.location) && NSMaxRange(sel) == NSMaxRange(lineRange(cursor))
+        select(sel, linewise: wholeLines || mode == .visualLine, backwards: clicks == 1 && location <= sel.location)
+    }
+
+    /// Edit ▸ Undo/Redo selects the text it brings back: outside insert mode only the caret
+    /// moves there, otherwise the next command would act on all of it.
+    private func menuUndoDidFinish() {
+        guard UserDefaultsManagement.vimMode, !isProcessing, mode != .insert,
+              let view = view, view.selectedRange().length > 0 else { return }
+        performing { afterUndo() }
     }
 
     // MARK: Editing primitives (undoable)
@@ -632,8 +717,8 @@ final class VimEngine {
         guard view != nil else { return }
         if !replaying { keyLog.append(key) }
 
-        if mode == .normal || mode == .visual || mode == .visualLine {
-            if mode == .normal, pendingOperator == nil, pendingPrefix.isEmpty, count.isEmpty {
+        if mode != .insert {
+            if pendingOperator == nil, pendingPrefix.isEmpty, count.isEmpty {
                 syncCursorFromView()
             }
             normal(key)
@@ -778,6 +863,9 @@ final class VimEngine {
                 setCursor(cursor)
             case "p", "P":
                 applyVisualPut()
+            case "~": transformVisual(["~"], toggledCase)
+            case "u": transformVisual(["u"]) { $0.lowercased() }
+            case "U": transformVisual(["U"]) { $0.uppercased() }
             default: break
             }
             if mode == .normal { keyLog = [] }
@@ -818,7 +906,11 @@ final class VimEngine {
                 reset()
             }
         case "r":
-            replaceChars(with: c)
+            if isVisual {
+                transformVisual(["r", c]) { _ in c == "\r" ? "\n" : c }
+            } else {
+                replaceChars(with: c)
+            }
         case "i", "a":
             if let range = textObject(c, inner: prefix == "i") {
                 if mode == .visual {
@@ -946,6 +1038,10 @@ final class VimEngine {
             var t = cursor
             for _ in 0..<n { t = paragraphBackward(t) }
             return Motion(target: t, kind: .exclusive)
+        case _ where c.hasPrefix(Self.extendKey):
+            // Only from recordVisualKeys
+            let last = min(cursor + (Int(c.dropFirst(Self.extendKey.count)) ?? 0), prev(length))
+            return Motion(target: max(cursor, last), kind: .inclusive)
         default:
             return nil
         }
@@ -1130,6 +1226,10 @@ final class VimEngine {
 
     /// Pattern typed after `/` or `?` (nil = cancelled). Works as a motion, so `d/foo` too.
     func searchEntered(_ pattern: String?, forward: Bool) {
+        performing { runSearch(pattern, forward: forward) }
+    }
+
+    private func runSearch(_ pattern: String?, forward: Bool) {
         defer {
             if mode != .insert && !hasPendingCommand { endCommandUndo() }
         }
@@ -1315,18 +1415,80 @@ final class VimEngine {
         }
     }
 
+    /// `.` after a visual command: the same amount of text (lines or characters) from the cursor.
+    /// The keys or the mouse drag that made the selection cannot be replayed.
+    private func recordVisualKeys(_ op: [String], selection: NSRange) {
+        guard !replaying else { return }
+        var keys = [String]()
+        if mode == .visualLine {
+            let lines = lineIndex(max(selection.location, NSMaxRange(selection) - 1)) - lineIndex(selection.location)
+            keys = ["V"] + (lines > 0 ? String(lines).map { String($0) } + ["j"] : [])
+        } else {
+            keys = ["v", "\(Self.extendKey)\(max(0, selection.length - 1))"]
+        }
+        keyLog = (keys + op).map { VimKey(chars: $0, control: false, keyCode: 0) }
+    }
+
+    private static let extendKey = "extend:"
+
     private func applyVisual(_ op: Character) {
         let sel = view?.selectedRange() ?? NSRange(location: cursor, length: 0)
         let linewise = mode == .visualLine
+        recordVisualKeys([String(op)], selection: sel)
         apply(op, range: sel, linewise: linewise)
     }
 
     private func applyVisualPut() {
         syncRegisterFromPasteboard()
+        guard register.length > 0 else { reset(); return }
         let sel = view?.selectedRange() ?? NSRange(location: cursor, length: 0)
-        let content = register
+        recordVisualKeys(["p"], selection: sel)
+
+        let content = NSMutableAttributedString(attributedString: register)
+        let newline = NSAttributedString(string: "\n", attributes: view?.typingAttributes ?? [:])
+        var target = sel.location
+        if mode == .visualLine {
+            // Lines stay lines whatever was copied
+            let endsLine = text.substring(with: sel).hasSuffix("\n")
+            if endsLine, !content.string.hasSuffix("\n") {
+                content.append(newline)
+            } else if !endsLine, content.string.hasSuffix("\n") {
+                content.deleteCharacters(in: NSRange(location: content.length - 1, length: 1))
+            }
+        } else if registerLinewise {
+            // Copied lines go on their own lines
+            content.insert(newline, at: 0)
+            target += 1
+        }
         group {
             replace(sel, with: content)
+        }
+        mode = .normal
+        setCursor(target)
+        finishCommand(isChange: true)
+    }
+
+    /// `r`, `~`, `u` and `U` on a visual selection, one character at a time: line breaks,
+    /// images and the attributes of the text are kept.
+    private func transformVisual(_ op: [String], _ transform: (String) -> String) {
+        guard let view = view, let storage = view.textStorage else { return }
+        let sel = view.selectedRange()
+        recordVisualKeys(op, selection: sel)
+
+        let content = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: sel))
+        let string = content.mutableString
+        var end = string.length
+        while end > 0 {
+            let range = string.rangeOfComposedCharacterSequence(at: end - 1)
+            let old = string.substring(with: range)
+            if old != "\u{FFFC}", old.rangeOfCharacter(from: .newlines) == nil {
+                let new = transform(old)
+                if new != old { content.replaceCharacters(in: range, with: new) }
+            }
+            end = range.location
+        }
+        if content.string != text.substring(with: sel) {
+            group { replace(sel, with: content) }
         }
         mode = .normal
         setCursor(sel.location)
@@ -1508,16 +1670,17 @@ final class VimEngine {
         setCursor(cursor)
     }
 
+    private func toggledCase(_ str: String) -> String {
+        str == str.uppercased() ? str.lowercased() : str.uppercased()
+    }
+
     private func toggleCase(count n: Int) {
         var b = cursor
         for _ in 0..<n where b < lineEnd(cursor) { b = next(b) }
         guard b > cursor else { reset(); return }
         let r = NSRange(location: cursor, length: b - cursor)
         let s = text.substring(with: r)
-        let toggled = s.map { ch -> String in
-            let str = String(ch)
-            return str == str.uppercased() ? str.lowercased() : str.uppercased()
-        }.joined()
+        let toggled = s.map { toggledCase(String($0)) }.joined()
         let start = cursor
         group { replace(r, with: toggled) }
         setCursor(start + (toggled as NSString).length)

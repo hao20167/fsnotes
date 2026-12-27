@@ -1,6 +1,6 @@
 import Cocoa
 import Carbon.HIToolbox
-enum UserDefaultsManagement { static var indentUsing = 1; static var noteFont = NSFont.systemFont(ofSize: 14) }
+enum UserDefaultsManagement { static var indentUsing = 1; static var vimMode = true; static var noteFont = NSFont.systemFont(ofSize: 14) }
 class EditTextView: NSTextView {
   var undoMgr = UndoManager()
   override var undoManager: UndoManager? { undoMgr }
