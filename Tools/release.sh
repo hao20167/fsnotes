@@ -44,18 +44,21 @@ signing_identity() {   # prints the identity; creates it when there is none
   security find-certificate -Z -c "FSNotes fork (self-signed)" $K | awk '/SHA-1/ { print $NF; exit }'
 }
 
-sign() {   # codesign only looks in the user's list of keychains: give it a home with its own list
+sign() {   # sign <bundle> [codesign options]
+  # codesign only looks in the user's list of keychains: give it a home with its own list
   local H=$WORK/home K=$DEV/signing/fsnotes.keychain-db
   mkdir -p $H/Library/Preferences
   HOME=$H security list-keychains -d user -s $K
   HOME=$H security unlock-keychain -p "$(<$DEV/signing/password)" $K
-  HOME=$H codesign --force --timestamp=none --sign $IDENTITY $1 2>/dev/null || fail "signing $1"
+  HOME=$H codesign --force --timestamp=none --sign $IDENTITY ${@:2} $1 2>/dev/null || fail "signing $1"
 }
 
 check_signature() {   # signed by our certificate, complete, without debugging rights
   codesign --verify --deep --strict $1 || fail "signature of $1"
   codesign --verify -R="identifier \"$ID\" and certificate leaf = H\"$IDENTITY\"" $1 || fail "$1 is not signed with our certificate"
-  ! codesign -d --entitlements - $1 2>/dev/null | grep -q get-task-allow || fail "$1 can be debugged"
+  local SHARE="$1/Contents/PlugIns/FSNotes Share.appex" part
+  for part in $1 $SHARE; do ! codesign -d --entitlements - $part 2>/dev/null | grep -q get-task-allow || fail "$part can be debugged"; done
+  codesign -d --entitlements - $SHARE 2>/dev/null | grep -q com.apple.security.app-sandbox || fail "the Share extension is not sandboxed"
 }
 
 step "Signing certificate"
@@ -72,14 +75,22 @@ else
   FLAGS=(); [[ -n $PACKAGES ]] && cp -cR $PACKAGES $WORK/SourcePackages && FLAGS=(-clonedSourcePackagesDirPath $WORK/SourcePackages -disableAutomaticPackageResolution)
   zsh Tools/VimTests/run.sh > $WORK/vim.txt 2>&1 & VIM=$!
   xcodebuild -workspace FSNotes.xcworkspace -scheme FSNotes -configuration Release -derivedDataPath $WORK/build $FLAGS \
-    ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO MARKETING_VERSION=${VERSION%%-*} PRODUCT_BUNDLE_IDENTIFIER=$ID \
+    ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO MARKETING_VERSION=${VERSION%%-*} \
     CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS= PROVISIONING_PROFILE_SPECIFIER= \
     build > $WORK/build.txt 2>&1 || { grep -E "error:" $WORK/build.txt | sort -u; fail "build" }
   wait $VIM || true; tail -1 $WORK/vim.txt; [[ $(tail -1 $WORK/vim.txt) == "ALL PASSED" ]] || { grep -v "^OK" $WORK/vim.txt; fail "Vim tests" }
 
   step "Signing"
   ditto $WORK/build/Build/Products/Release/FSNotes.app $APP; xattr -cr $APP
-  for part in $APP/Contents/PlugIns/*.appex(N) $APP; do sign $part; done
+  # macOS only runs extensions that have an id below the app's and are sandboxed. This one leaves
+  # what is shared in a folder that both may open.
+  SHARE="$APP/Contents/PlugIns/FSNotes Share.appex"
+  [[ $(plutil -extract CFBundleIdentifier raw $APP/Contents/Info.plist) == $ID ]] || fail "id of the app"
+  [[ $(plutil -extract CFBundleIdentifier raw $SHARE/Contents/Info.plist) == $ID.Share ]] || fail "id of the Share extension"
+  GROUP=$(plutil -extract FSNotesShareGroup raw $SHARE/Contents/Info.plist)
+  sed "s/\$(FSNOTES_SHARE_GROUP)/$GROUP/" "FSNotes Share/FSNotes Share.entitlements" > $WORK/share.entitlements
+  sign $SHARE --entitlements $WORK/share.entitlements
+  sign $APP
   check_signature $APP
   [[ $(lipo -archs $APP/Contents/MacOS/FSNotes) == *x86_64*arm64* || $(lipo -archs $APP/Contents/MacOS/FSNotes) == *arm64*x86_64* ]] || fail "not universal"
 

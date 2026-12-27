@@ -57,3 +57,4 @@ void testPreview(void);
 void testWindows(void);
 void testSpeed(void);
 void testDisplay(void);
+void testDragging(void);

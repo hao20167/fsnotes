@@ -58,6 +58,14 @@ void testWindows(void) {
   ok(@"Delete takes the open note, not another one", !disk(@"Table") && disk(@"Alpha") && disk(@"Windows") && disk(@"Beta"),
     [[NSFileManager.defaultManager contentsOfDirectoryAtPath:[DIR stringByAppendingString:@"/notes/Lorem"] error:nil] componentsJoinedByString:@", "]);
 
+  // Left by the Share extension while the app was open
+  NSString *shared = [DIR stringByAppendingString:@"/group/Shared Inbox/"], *clip = [shared stringByAppendingFormat:@"Shared page - %@.md", NSUUID.UUID.UUIDString];
+  ok(@"the inbox of the Share extension is the test's own", [NSFileManager.defaultManager fileExistsAtPath:shared], shared);
+  [@"# Shared page\n\nLorem ipsum.\n" writeToFile:clip atomically:YES encoding:4 error:nil];
+  [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidBecomeActiveNotification object:NSApp]; spin(1.5);
+  NSString *imported = [NSString stringWithContentsOfFile:[DIR stringByAppendingString:@"/notes/Shared page.md"] encoding:4 error:nil];
+  ok(@"a shared page becomes a note", [imported isEqual:@"# Shared page\n\nLorem ipsum.\n"] && ![NSFileManager.defaultManager fileExistsAtPath:clip], imported);
+
   // Deleting right after typing leaves nothing behind
   openNote(@"Beta"); keys(@"3ggIone <esc>"); spin(0.1); keys(@"3ggItwo <esc>"); text = noteText();
   [W makeFirstResponder:O]; [(id)find(W.contentView, @"FSNotes.NotesTableView") performSelector:@selector(delete:) withObject:nil]; spin(3);

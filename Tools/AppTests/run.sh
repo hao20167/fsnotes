@@ -5,7 +5,7 @@
 # settings and running FSNotes are never touched.
 T=${0:a:h}; APP=${1:a}; shift
 [[ -x $APP/Contents/MacOS/FSNotes ]] || { echo "usage: $0 <FSNotes.app> [group…]"; exit 1 }
-NAMES=($@); (( $# )) || NAMES=(editing saving random quit encryption preview windows)
+NAMES=($@); (( $# )) || NAMES=(editing saving random quit encryption preview windows display dragging speed)
 OUT=$(mktemp -d ${TMPDIR:-/tmp}/fsnotes-apptests.XXXXXX); OUT=${OUT:A}
 clang -dynamiclib -fobjc-arc -framework Cocoa -framework Security -arch $(uname -m) -o $OUT/driver.dylib $T/*.m || exit 1
 
@@ -13,6 +13,7 @@ run() {
   local D=$OUT/$1 ID=co.fluder.FSNotes.apptest.$1.$$ PREFS
   PREFS=~/Library/Preferences/$ID.plist
   mkdir -p $D/home $D/tmp; cp -R $T/notes $D/notes; cp -cR $APP $D/App.app
+  rm -rf $D/App.app/Contents/PlugIns   # macOS could take this copy's Share extension for the installed one
   plutil -replace CFBundleIdentifier -string $ID $D/App.app/Contents/Info.plist
   plutil -replace LSUIElement -bool true $D/App.app/Contents/Info.plist
   codesign --force --sign - $D/App.app 2>/dev/null

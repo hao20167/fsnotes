@@ -173,6 +173,7 @@ static BOOL isIsolated(void) {
 static id fakeGeneral(id s, SEL c) { return clipboard; }
 static id fakeKeyWindow(id s, SEL c) { return W.attachedSheet ?: W; }
 static void stayInBackground(id s, SEL c, BOOL f) {}
+static NSURL *sharedContainer(id s, SEL c, NSString *group) { return [NSURL fileURLWithPath:[DIR stringByAppendingString:@"/group"] isDirectory:YES]; }
 static void crashed(id s, SEL c, NSException *e) {
   out(@"FAIL the app crashed: %@ — %@\n%@", e.name, e.reason, [e.callStackSymbols componentsJoinedByString:@"\n"]); _exit(4);
 }
@@ -196,6 +197,7 @@ static void run(void) {
   if ([group isEqual:@"windows"]) testWindows();
   if ([group isEqual:@"speed"]) testSpeed();
   if ([group isEqual:@"display"]) testDisplay();
+  if ([group isEqual:@"dragging"]) testDragging();
   out(@"DONE %d", failures); _exit(failures ? 1 : 0);
 }
 
@@ -206,6 +208,8 @@ __attribute__((constructor)) static void start(void) {
   clipboard = [NSPasteboard pasteboardWithUniqueName];
   method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(generalPasteboard)), (IMP)fakeGeneral);
   method_setImplementation(class_getInstanceMethod(NSApplication.class, @selector(activateIgnoringOtherApps:)), (IMP)stayInBackground);
+  // What the Share extension left for the user's app is not for this one
+  method_setImplementation(class_getInstanceMethod(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:)), (IMP)sharedContainer);
   Method crash = class_getInstanceMethod(NSApplication.class, NSSelectorFromString(@"_crashOnException:"));
   if (crash) method_setImplementation(crash, (IMP)crashed);
   method_setImplementation(class_getInstanceMethod(NSApplication.class, @selector(reportException:)), (IMP)crashed);
